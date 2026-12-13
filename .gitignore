@@ -11,6 +11,7 @@ server/data/
 .android-toolchain/
 android/.gradle/
 android/app/build/
+android/app/debug.keystore
 release/
 Desktop/
 artifacts/
