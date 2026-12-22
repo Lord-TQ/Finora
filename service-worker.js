@@ -1,7 +1,7 @@
 const scope = self.registration.scope;
 const prefix = 'finora-pwa:' + scope + ':';
-const version = prefix + "f7a6547fb72b6a4c";
-const assets = ["./_expo/static/js/web/index-423003c604ca5fa3f5970042c35d25f4.js","./icon-180.png","./icon-192.png","./icon-512.png","./index.html","./manifest.webmanifest","./metadata.json"].map(file => new URL(file, scope).href);
+const version = prefix + "c26472040245278f";
+const assets = ["./_expo/static/js/web/index-9ba07d5414310c6eb3fae583917d834d.js","./icon-180.png","./icon-192.png","./icon-512.png","./index.html","./manifest.webmanifest","./metadata.json"].map(file => new URL(file, scope).href);
 const shell = new URL('index.html', scope).href;
 
 self.addEventListener('install', event => {
