@@ -28,6 +28,10 @@ The Overview shows today's personal spending, independent of the selected monthl
 
 Under **Expenses → Outside groups**, you can view your transactions with others and transactions between other people. Tap an amount owed to see the shares and payments behind it. Group and trip balances include a breakdown of their suggested payments.
 
+## Optional online accounts
+
+See [Supabase setup](docs/SUPABASE.md) for local and hosted configuration.
+
 ## Development
 
 ```powershell
