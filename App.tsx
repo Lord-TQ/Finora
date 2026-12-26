@@ -91,6 +91,7 @@ import { DIRECT_PAYMENT_NOTE, groupSettlementPlan, outsideGroupBalances, PairBal
 import { emptyState } from "./src/empty";
 import { useWorkspace } from "./src/AccountShell";
 import { LocalShell } from "./src/LocalShell";
+import { OnlineAccount } from "./src/OnlineAccount";
 import { useDailyNotifications } from "./src/useDailyNotifications";
 import { DAILY_LIMIT } from "./src/spendingNotifications";
 import {
@@ -2063,6 +2064,7 @@ function Finora({
                     Your records are saved on this device and work offline.
                   </T>
                 </Card>
+                <OnlineAccount />
                 <Card>
                   <SectionTitle title="Appearance" />
                   <Row style={{ justifyContent: "space-between" }}>
