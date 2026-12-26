@@ -50,9 +50,32 @@ All four tables use RLS. Anonymous clients have no table grants and cannot execu
 
 The migration registers requests and friendships with the Supabase Realtime publication. After applying it, confirm both tables appear under `supabase_realtime` in the dashboard. Realtime events trigger a fresh authorized fetch. A resumed or reconnected app also refreshes, with a periodic fallback while Friends is open. Social state lives in memory and is discarded when the screen closes or the account changes. Local financial data stays in the device ledger throughout.
 
-Set `EXPO_PUBLIC_FINORA_INVITE_URL` to the deployed HTTPS Home Screen app URL for the build, including the installation subpath and trailing slash. The default is `https://lord-tq.github.io/Finora/`. The destination must serve a Phase 2 build pointed at the same Supabase project. For local web testing, a localhost HTTP address also works. No separate Supabase Auth redirect is needed for invitation handling because account verification uses the existing email code flow.
+Set `EXPO_PUBLIC_FINORA_INVITE_URL` to the deployed HTTPS Home Screen app URL for the build, including the installation subpath and trailing slash. The default is `https://lord-tq.github.io/Finora/`. The destination must serve a build with the invitation feature pointed at the same Supabase project. For local web testing, a localhost HTTP address also works. No separate Supabase Auth redirect is needed for invitation handling because account verification uses the existing email code flow.
 
 From **Friends → Invitations**, create and share the invitation URL or its QR code. The code is carried in the URL fragment. Recipients can open the web app, sign in or register if needed, and explicitly use the invitation. Android users can also paste a link or code into Friends. Each invitation can create one connection request within seven days. The inviter receives a request from the recipient. If the inviter already sent a pending request, redeeming the invitation accepts it. Invitations confer no group membership or access to financial records.
+
+## Collaborative groups and trips
+
+Apply migration `202612270003_groups.sql` after the profiles and Friends migrations. Use `supabase migration up --local` locally or `supabase db push` after linking a hosted development project. Confirm that `groups` and `group_members` appear under the `supabase_realtime` publication alongside the Friends tables. Use the existing Supabase URL and client publishable key and the existing `EXPO_PUBLIC_FINORA_INVITE_URL` to point recipients to the HTTPS Phase 3 build. Build and serve it at that site before sharing links. The link token is carried in the URL fragment. It can be pasted into Groups or Trips, including on Android.
+
+| Table | Purpose and client access |
+| --- | --- |
+| `groups` | Group or trip metadata, creator, revision and optional archive time. Active members can read it. Trips use local calendar dates. |
+| `group_members` | One membership per account and group, with role and status. Active members can read other active membership rows. Users can always read their own membership status for removal updates. |
+| `group_invitations` | Targeted invitations and hashed link codes. Verified recipients can see only a minimal invitation preview through an authenticated function. |
+| `group_invitation_responses` | One recorded response per invitation and account. Access is through authenticated functions. |
+| `group_imports` | Unique source fingerprint per importing account and its collaborative copy. Access is through authenticated functions. |
+
+All five tables have RLS. The two Realtime tables are read-only for authenticated clients. Access requires a verified email and saved profile. Anonymous clients have no social table grants or function execution. Authenticated database functions derive the actor from `auth.uid()`, serialize edits, membership changes, and invitation usage with a group lock, and expose only approved profile fields. Stale detail edits fail the revision check.
+
+- An **owner** can edit group or trip details, invite people, remove other members, assign admins, and transfer ownership. The owner transfers ownership before leaving a group with other members. If alone, leaving archives the group.
+- An **admin** can edit, invite, and remove ordinary members. A **member** can see the group, members’ public profiles, and leave.
+- Direct invitations are for current Finora friends. Links are for other verified accounts as well. Both expire in seven days and can be accepted once. Recipients review and accept or decline explicitly. Declining a personal invitation closes it. Declining a link leaves it available for another recipient. Removed and departed members require a new invitation.
+- Realtime events trigger authorized queries for groups and members. Membership removal updates the affected account’s own status row without exposing other current records. The active screen also refreshes after resume or connectivity returns, with a periodic fallback. Invitations in the inbox refresh with the index. Switching accounts drops the previous screen’s data and channels.
+
+### Import a group or trip from the device
+
+Open its preview on the existing Groups or Trips page. Review the name, type, appearance, and dates. For each local contact, optionally choose the correct verified Finora friend. An unmatched contact stays on the device and can be invited later by link. Explicit confirmation creates the collaborative copy, makes your active verified account the owner, and sends pending invitations to the chosen accounts. A retry of the same import for the same account returns the existing copy. The original record, local contacts, private expenses, splits, and settlements remain in the device ledger. Online groups and trips store membership and context in this phase.
 
 ## Repeat the checks
 
@@ -61,10 +84,27 @@ From **Friends → Invitations**, create and share the invitation URL or its QR 
 ```powershell
 psql "<local database URL>" -X -v ON_ERROR_STOP=1 -f supabase/tests/profiles_rls.sql
 psql "<local database URL>" -X -v ON_ERROR_STOP=1 -f supabase/tests/friends_rls.sql
+psql "<local database URL>" -X -v ON_ERROR_STOP=1 -f supabase/tests/groups_rls.sql
 $env:FINORA_TEST_DATABASE_URL = "<local database URL>"
 node supabase/tests/friends_concurrency.cjs
 ```
 
-Use a disposable database with both migrations applied and an administrator connection for fixture setup. Both SQL files roll back their fixtures. The concurrency script uses two simultaneous database connections and cleans up its test accounts. The tests cover owner-only profiles, anonymous restrictions, three social identities, discovery, request transitions, duplicate and self-request prevention, pair concurrency, and invitation expiry and use limits. The Node suite also checks invitation URLs, per-account RPC authorization, public profile response shape, and Realtime subscription cleanup.
+Use a disposable database with all three migrations applied and an administrator connection for fixture setup. The SQL files roll back their fixtures. The concurrency script uses two simultaneous database connections and cleans up its test accounts. The tests cover owner-only profiles, anonymous restrictions, three social identities, discovery, request transitions, duplicate and self-request prevention, pair concurrency, and invitation expiry and use limits. The Node suite also checks invitation URLs, per-account RPC authorization, public profile response shape, and Realtime subscription cleanup.
 
-For deployment verification, use two accounts to test incoming updates on separate devices, switch accounts on a single device, and open a shared invitation in the installed Home Screen build.
+The group tests cover anonymous, unverified, member, admin, owner, unrelated, and removed identities. They verify invitation acceptance, refusal, expiry and exhaustion, revision checks, trip dates, import deduplication, and server-side denial of financial fields.
+
+The optional browser test builds a disposable preview and mocks Supabase Auth and REST. It checks explicit import consent, original ledger preservation, trip editing, account switching, invitation acceptance, and offline personal expense entry:
+
+```powershell
+npm install --no-save --package-lock=false playwright
+npx playwright install chromium
+$env:EXPO_PUBLIC_SUPABASE_URL = "http://127.0.0.1:54321"
+$env:EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_finora_test"
+npx expo export --platform web --clear --output-dir artifacts/groups-browser
+$env:FINORA_TEST_WEB_BUILD = "artifacts/groups-browser"
+node tests/groups.browser.cjs
+```
+
+Run this preview with port 54321 free. Set `FINORA_TEST_DESKTOP=1` to repeat at desktop width, then clear the fixture variables before building for deployment.
+
+For deployment verification, use separate accounts to test group and member updates, switches between accounts on a single device, and invitation links in the installed Home Screen build.

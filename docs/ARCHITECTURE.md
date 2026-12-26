@@ -18,8 +18,8 @@ Overview
  ├─ Savings → Goal contribution
  └─ Notifications → daily spending alerts / money reminders / budget and bill status
 Expenses → search / categories / month / CSV / outside-group transactions and balances
-Groups → new group / local friends / group details and settlements
-Trips → new trip with dates / trip detail / shared ledger / settlements
+Groups → collaborative groups / invitations / local group details and settlements
+Trips → collaborative trips with dates / invitations / local trip details and settlements
 Friends → search / incoming and sent requests / profiles / invitations
 Savings → create goal / progress / weekly projection / contributions
 Insights → weekly chart / category chart / budgets / spending callouts
@@ -64,12 +64,20 @@ Split allocation uses the largest-remainder method: floor each exact proportiona
 
 Supabase Auth, account profiles, and social connections form an optional online workspace. The Friends screen uses account-scoped memory and authenticated database functions. Request and friendship Realtime events refresh those views. The on-device finance ledger uses its original AsyncStorage key and format. The legacy Express server remains available to its existing clients. See [Supabase setup and access rules](SUPABASE.md) for the schema, policies, and verification commands.
 
+## Collaborative groups and trips
+
+The existing Groups and Trips pages share one online membership model. With a verified online account and profile, creating a group or trip creates a collaborative record. A trip uses the same model with required start and end dates. Existing local group and trip details, currency in INR, expenses, and settlements continue through the original routines.
+
+The ledger identity `me` and local contacts are meaningful within the device only. New cloud membership uses Supabase account UUIDs verified by the server. The creator becomes the owner. Other accounts join by accepting a direct or link invitation. The owner can designate admins and transfer ownership. A direct invitation requires a current Finora friendship.
+
+The import preview projects local metadata and lets the user explicitly choose Finora friends to invite. The cloud receives approved group details, those friends’ Finora IDs, and a scoped duplicate-prevention fingerprint. The original local records and their financial data stay in AsyncStorage. Online group state is held in the active account’s screen, with authorized refreshes driven by Realtime and a fallback while the screen is open.
+
 ## Production roadmap
 
 1. **Accounts:** account deletion and potential consent-based Google and Apple sign-in.
 2. **Tracking:** improve local expense editing and attachment storage. Personal finance data stays on the device.
 3. **Shared splitting:** verify membership server-side, use explicit shared-expense records, enforce ledger invariants in transactions, and track access to the shared ledger.
-4. **Groups:** real-time updates, join links/QR codes, member roles, invitation expiry, and notification preferences. Gate membership changes against outstanding balances.
+4. **Groups:** add group notification preferences and decide how outstanding shared balances affect membership changes when shared expenses are introduced.
 5. **Trips:** currency-specific ledgers, an exchange-rate provider, historical rate timestamps, original amounts, and explicit conversion/rounding rules. Never revalue an existing expense silently.
 6. **Savings:** contribution/withdrawal history, goal editing/archival, optional round-up simulation, and richer forecasts.
 7. **Notifications:** server-side recurring jobs with stable idempotency keys, push token registration, timezone-aware reminders, quiet hours, and opt-out controls. Keep notification wording private on lock screens.
@@ -77,4 +85,4 @@ Supabase Auth, account profiles, and social connections form an optional online 
 
 ## Important boundaries
 
-The UI records settlements; it never claims to execute a payment. All displayed sample data is labeled. Collaborative editing, background billing, and automatic exchange rates remain future work.
+The UI records settlements; it never claims to execute a payment. All displayed sample data is labeled. Shared financial editing, background billing, and automatic exchange rates remain future work.
