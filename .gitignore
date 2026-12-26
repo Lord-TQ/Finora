@@ -21,3 +21,6 @@ artifacts/
 *.sqlite-shm
 dist-ios/
 dist-ios-web/
+
+supabase/.branches/
+supabase/.temp/
