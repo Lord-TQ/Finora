@@ -1,52 +1,45 @@
-# Finora
+# Finora 2.3.1
 
-Finora is a personal and shared finance tracker built with Expo, React Native, Express, and SQLite.
+Finora is a single-device personal finance tracker built with Expo and React Native. The app starts directly into your personal ledger and stores data on the device. No account, network connection, or laptop backend is required.
 
-## Features
+Track expenses, friends, shared expense splits, groups and trips, settlements, savings, budgets, and monthly subscriptions. Recurring expenses are brought up to date when the app opens or resumes. Friends and group members are local contacts.
 
-- Password-based accounts and sessions
-- Personal workspaces whose transactions are visible only to their owner
-- Social workspaces with members and invitations
-- Expenses, settlements, groups, friends, savings, and monthly expense summaries
-- Savings split into mutual funds, online savings, and cash
-- Removal controls for transactions, friends, groups, savings entries, workspace members, and workspaces
-- Empty first-run state with no sample financial data
-- Server-side validation, access control, persistence, and revision conflict handling
-- Google web sign-in support when a Google OAuth client ID is configured
+## Using the Android app
 
-## Run the complete app
+Download the signed APK from [GitHub Releases](https://github.com/Lord-TQ/Finora/releases/tag/v2.3.1) and install it on an ARM64 Android phone. Open the profile to set your optional name and email. Your ledger is saved automatically. Share a full JSON backup from your profile, and restore a backup by pasting its JSON into the restore field. Keep a copy outside the app in case you uninstall it, clear app data, or replace your phone.
 
-Install dependencies and start the backend and Expo frontend together:
+The legacy Express server is still in the repository for accessing older account data. It is not needed by the device app. Older server-based accounts and shared invitations are not used by the offline edition.
 
-```powershell
-npm install
-npm run dev
-```
+## Using Finora on iPhone
 
-The backend listens on port `3001`. The Expo web app listens on port `8081` by default.
+### Home Screen edition (no Apple Developer membership required)
 
-The production Android app connects to the hosted HTTPS API and does not require this computer to remain on. `npm run dev` is only for local development.
+Run `npm run build:ios-web` to generate `dist-ios-web`. Serve that directory from an HTTPS static host, preserving its files and directory structure. Open the address in Safari, choose Share and Add to Home Screen, and enable Open as Web App if offered. Launch the installed icon while online once so the offline files are cached. Subsequent launches and ledger operations work offline. Your ledger is stored on the device in website storage. Export regular JSON backups because iOS may clear website data.
 
-The checked-in `.env.example` documents every environment variable. The local `.env` is ignored by Git. Production APKs set `EXPO_PUBLIC_API_URL` to the hosted HTTPS API during the Android build.
+### Native iOS edition
 
-## Google sign-in
+Run `npm run build:ios-bundle` to validate the native iOS JavaScript export. For an installable device build, use the `ios-device` EAS profile with Apple Developer signing and a registered iPhone. `npx eas-cli@latest build --platform ios --profile ios-device` builds a standalone release. The `ios-simulator` profile is available for macOS simulator testing. The native bundle by itself is not an IPA.
 
-Set `GOOGLE_CLIENT_ID` to a Google Web OAuth client ID before starting the app. Add the frontend origin to the OAuth client's authorized JavaScript origins. Native Android Google sign-in also requires an Android OAuth client configured with the app package and signing certificate.
+## Updating Finora
 
-## Android APK
+Install the signed Android APK over your existing Finora app to keep your ledger. It uses the same application ID, original signing key and ledger storage key. For the Home Screen web edition, open the same HTTPS address while online, then close and reopen after the service worker updates. Keep a copy of your JSON backup before an update.
 
-The installable ARM64 release is generated at:
+The Overview shows today's personal spending, independent of the selected monthly reporting period. Tap Today's Spend to view today's transactions. Local notifications include one money reminder per day plus at most two spending alerts (₹250, more than ₹300, and more than ₹500, with ₹300 prioritized). Allow system notifications on Android. Money reminders are scheduled for around 10 AM. The offline web edition displays reminders in the app when it is open.
 
-```text
-release/Finora-v1.1.0-cloud-arm64.apk
-```
+Under **Expenses → Outside groups**, you can view your transactions with others and transactions between other people. Tap an amount owed to see the shares and payments behind it. Group and trip balances include a breakdown of their suggested payments.
 
-Direct-install releases use the project's development key. Publishing to Google Play requires a private production signing key and production OAuth credentials.
-
-## Checks
+## Development
 
 ```powershell
+npm ci
+npm run web
 npm run typecheck
 npm test
-npm run build:web
+```
+
+The web preview uses its own browser-local storage. Build a standalone Android release with the Android SDK and Java configured. A fresh clone also needs a local `android/app/debug.keystore`. Use the same signing key as the previous installation when building an in-place update.
+
+```powershell
+cd android
+.\gradlew.bat :app:assembleRelease -PreactNativeArchitectures=arm64-v8a
 ```

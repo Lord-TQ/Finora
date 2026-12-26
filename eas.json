@@ -1,0 +1,7 @@
+{
+  "cli": { "appVersionSource": "local" },
+  "build": {
+    "ios-device": { "distribution": "internal", "ios": { "buildConfiguration": "Release" } },
+    "ios-simulator": { "ios": { "simulator": true, "buildConfiguration": "Release" } }
+  }
+}

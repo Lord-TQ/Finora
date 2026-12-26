@@ -2,9 +2,9 @@
 
 ## Runtime and ownership
 
-React Native supplies the UI on iOS/Android; React Native Web renders the same components in a browser. Expo owns bundling. A versioned application state holds normalized users, groups, expenses, savings goals, subscriptions, budgets, and settlement entries. React state drives the UI; AsyncStorage persists each change in an ordered write queue after successful hydration. Load failures do not overwrite existing storage. Save failures are visible in the UI.
+React Native supplies the UI on iOS/Android; React Native Web renders the same components in a browser. Expo owns bundling. A versioned application state holds normalized users, groups, expenses, savings goals, subscriptions, budgets, and settlement entries. React state drives the UI; AsyncStorage saves each accepted ledger change to `finora.device.v2` after successful hydration. Load failures do not overwrite existing storage. Save failures are visible in the UI.
 
-The MVP is a single-device workspace. Every financial amount is an integer number of paise. User input accepts no more than two decimal places. Dates are local calendar strings (`YYYY-MM-DD`), avoiding UTC date shifts.
+The offline edition is a single-device workspace. Every financial amount is an integer number of paise. User input accepts no more than two decimal places. Dates are local calendar strings (`YYYY-MM-DD`), avoiding UTC date shifts.
 
 ## Screens and navigation
 
@@ -16,18 +16,18 @@ Overview
  ├─ Recent Transaction → Detail → Delete confirmation
  ├─ Group Card → Group Detail → Settlement confirmation → History / Undo
  ├─ Savings → Goal contribution
- └─ Notifications → budget warnings / renewals
-Expenses → search / categories / month / CSV / recurring bills
-Groups → new group / local friends / group detail / personal settlements
+ └─ Notifications → daily spending alerts / money reminders / budget and bill status
+Expenses → search / categories / month / CSV / outside-group transactions and balances
+Groups → new group / local friends / group details and settlements
 Trips → new trip with dates / trip detail / shared ledger / settlements
 Savings → create goal / progress / weekly projection / contributions
 Insights → weekly chart / category chart / budgets / spending callouts
-Settings → local profile / theme / data export / reset / sample restore
+Settings → local profile / theme / full ledger backup and restore / reset
 ```
 
 ## UI layouts
 
-The running app is the interactive mockup. The desktop overview has a four-card financial summary, a main column for the spending chart, transactions and groups, and a secondary column for category spending, savings goals and upcoming bills. On narrow screens these sections stack, preserving reading order.
+The running app is the interactive mockup. The desktop overview has a financial summary led by Today’s Spend, a main column for the spending chart, transactions and groups, and a secondary column for category spending, savings goals and upcoming bills. On narrow screens these sections stack, preserving reading order.
 
 The itemized expense sheet has named receipt items, per-item prices and people chips, proportional fees, and a live per-person total. Group and trip details place shared spending and suggested settlements before their transaction and settlement histories. Savings uses a summary plus goal cards; Settings separates profile, appearance, and data controls.
 
@@ -45,7 +45,7 @@ The itemized expense sheet has named receipt items, per-item prices and people c
 | Subscription | id, name, monthly amount, category, next due date |
 | Budget | category → monthly limit in paise |
 
-## Debt simplification
+## Group and trip settlements
 
 1. Credit each expense payer with the full amount.
 2. Debit each participant by their allocated share.
@@ -54,6 +54,8 @@ The itemized expense sheet has named receipt items, per-item prices and people c
 5. Transfer the smaller of the current creditor/debtor amounts, then advance exhausted entries.
 
 Net positions always sum to zero. Each transfer clears at least one position, so a non-empty ledger requires at most `n − 1` transfers among `n` non-zero members. This greedy algorithm eliminates circular debts and reduces transfers; it does **not** guarantee the globally smallest possible number of transfers for every input. Settlements remain group-specific. An expense can be deleted without deleting already-recorded real-world payments; the balances then update accordingly.
+
+Outside groups, Finora tracks balances between each pair of people. Opposite-direction shares and recorded payments offset each other, and the balance details list each contribution.
 
 Split allocation uses the largest-remainder method: floor each exact proportional share, then distribute remaining paise in order of fractional remainder. Itemized fees use the already-allocated item subtotals as their weights.
 

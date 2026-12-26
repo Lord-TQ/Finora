@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   ScrollView,
@@ -82,13 +82,17 @@ import {
   today,
   localDate,
   balances,
-  simplifyDebts,
   uid,
   processRenewals,
   csvExport,
 } from "./src/domain";
+import { BalanceDetail, BalanceDetails } from "./src/BalanceDetails";
+import { DIRECT_PAYMENT_NOTE, groupSettlementPlan, outsideGroupBalances, PairBalance } from "./src/ledgerBreakdown";
 import { emptyState } from "./src/empty";
-import { AccountShell, useWorkspace } from "./src/AccountShell";
+import { useWorkspace } from "./src/AccountShell";
+import { LocalShell } from "./src/LocalShell";
+import { useDailyNotifications } from "./src/useDailyNotifications";
+import { DAILY_LIMIT } from "./src/spendingNotifications";
 import {
   MonthlyExpenses,
   SocialMembers,
@@ -170,16 +174,16 @@ export default function App() {
     <SafeAreaProvider>
       <Theme.Provider value={light}>
         <SafeAreaView style={{ flex: 1, backgroundColor: light.bg }}>
-          <AccountShell>
+          <LocalShell>
             {(state, commit, error) => (
               <Finora
-                key={state.profile.email}
+                key="device"
                 state={state}
                 setState={commit}
                 storageError={error}
               />
             )}
-          </AccountShell>
+          </LocalShell>
         </SafeAreaView>
       </Theme.Provider>
     </SafeAreaProvider>
@@ -206,6 +210,8 @@ function Finora({
     wide = width >= 1250;
   const [page, setPage] = useState<Page>("Overview"),
     [form, setForm] = useState<FormKind | null>(null),
+    [outsideView, setOutsideView] = useState(false),
+    [balanceDetail, setBalanceDetail] = useState<BalanceDetail | null>(null),
     [selectedGroup, setSelectedGroup] = useState<string | null>(null),
     [formGroup, setFormGroup] = useState<string | undefined>(),
     [selectedExpense, setSelectedExpense] = useState<Expense | null>(null),
@@ -224,7 +230,11 @@ function Finora({
     } | null>(null),
     [friendForm, setFriendForm] = useState(false),
     [friendName, setFriendName] = useState("");
+  const daily = useDailyNotifications(state.expenses);
   const scrollRef = useRef<ScrollView>(null);
+  useEffect(() => {
+    if (daily.incoming) setToast(daily.incoming.message);
+  }, [daily.incoming?.id]);
   useEffect(() => {
     if (toast) {
       const t = setTimeout(() => setToast(""), 3800);
@@ -233,6 +243,7 @@ function Finora({
   }, [toast]);
   function go(next: Page) {
     setPage(next);
+    if (next === "Expenses") setOutsideView(false);
     setSelectedGroup(null);
     scrollRef.current?.scrollTo({ y: 0, animated: false });
   }
@@ -254,7 +265,15 @@ function Finora({
       .filter((e) => e.category === cat)
       .reduce((a, e) => a + myShare(e), 0),
   }));
-  const personalNet = balances(state.expenses.filter((e) => !e.groupId));
+  const outsideExpenses = useMemo(() => state.expenses.filter(e => !e.groupId)
+    .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id)), [state.expenses]);
+  const pairBalances = useMemo(() => outsideGroupBalances(state.expenses).filter(pair => pair.amount > 0), [state.expenses]);
+  const personName = (id: string) => state.users.find(person => person.id === id)?.name ?? id;
+  const involvesMe = (e: Expense) => e.paidBy === "me" || e.splits.some(split => split.userId === "me" && split.amount > 0);
+  const outsideSections = [
+    { label: "My transactions with others", expenses: outsideExpenses.filter(e => involvesMe(e) && (e.paidBy !== "me" || e.splits.some(split => split.userId !== "me" && split.amount > 0))), pairs: pairBalances.filter(pair => pair.from === "me" || pair.to === "me") },
+    { label: "Transactions between others", expenses: outsideExpenses.filter(e => !involvesMe(e)), pairs: pairBalances.filter(pair => pair.from !== "me" && pair.to !== "me") },
+  ];
   const groupNets = state.groups.map((g) => ({
     group: g,
     net: balances(
@@ -262,9 +281,10 @@ function Finora({
       state.settlements.filter((s) => s.groupId === g.id),
     ),
   }));
-  const nets = [personalNet, ...groupNets.map((g) => g.net)],
-    owed = nets.reduce((a, n) => a + Math.max(0, n.me || 0), 0),
-    owe = nets.reduce((a, n) => a + Math.max(0, -(n.me || 0)), 0);
+  const owed = groupNets.reduce((sum, { net }) => sum + Math.max(0, net.me || 0), 0)
+    + pairBalances.reduce((sum, pair) => sum + (pair.to === "me" ? pair.amount : 0), 0);
+  const owe = groupNets.reduce((sum, { net }) => sum + Math.max(0, -(net.me || 0)), 0)
+    + pairBalances.reduce((sum, pair) => sum + (pair.from === "me" ? pair.amount : 0), 0);
   const saved = state.goals.reduce((a, g) => a + g.saved, 0),
     target = state.goals.reduce((a, g) => a + g.target, 0);
   const recent = [...expenses].sort(
@@ -295,8 +315,8 @@ function Finora({
       ),
   ];
   const openDebts = () => {
-    go("Groups");
-    setFilter("All");
+    go("Expenses");
+    setOutsideView(true);
   };
   const months = Array.from({ length: 12 }, (_, i) => {
     const d = new Date();
@@ -334,6 +354,39 @@ function Finora({
           "Settlement recorded. A little less to keep track of.",
         ),
     });
+  }
+  function recordOutsidePayment(pair: PairBalance) {
+    setConfirm({
+      title: "Record this payment?",
+      message: personName(pair.from) + " paid " + money(pair.amount, true) + " to " + personName(pair.to) + ". Confirm after the payment has happened.",
+      action: () => update(s => ({
+        ...s,
+        expenses: [...s.expenses, {
+          id: uid(), title: "Friend settlement", amount: pair.amount, category: "Other",
+          date: today(), paidBy: pair.from, splits: [{ userId: pair.to, amount: pair.amount }],
+          note: DIRECT_PAYMENT_NOTE, method: "Settlement",
+        }],
+      }), "Payment recorded."),
+    });
+  }
+  function BalanceRow({ payment, onDetails, onPaid }: {
+    payment: { from: string; to: string; amount: number };
+    onDetails: () => void;
+    onPaid: () => void;
+  }) {
+    const label = personName(payment.from) + " owes " + personName(payment.to);
+    return (
+      <Row style={{ paddingVertical: 12, gap: 10, flexWrap: "wrap" }}>
+        <Pressable accessibilityRole="button"
+          accessibilityLabel={label + " " + money(payment.amount, true) + ", view breakdown"}
+          onPress={onDetails} style={{ flex: 1, minWidth: 135, gap: 4 }}>
+          <T>{label}</T>
+          <T style={{ fontSize: 18, fontWeight: "600" }}>{money(payment.amount, true)}</T>
+          <T style={{ color: c.green, fontSize: 12 }}>View breakdown</T>
+        </Pressable>
+        <Button title="Record paid" small variant="secondary" onPress={onPaid} />
+      </Row>
+    );
   }
   function GroupTile({ group }: { group: Group }) {
     const net = groupNets.find((g) => g.group.id === group.id)?.net.me || 0;
@@ -395,8 +448,8 @@ function Finora({
               {net === 0
                 ? "All settled up"
                 : net > 0
-                  ? `You get ${money(net)}`
-                  : `You owe ${money(-net)}`}
+                  ? `You get ${money(net, true)}`
+                  : `You owe ${money(-net, true)}`}
             </T>
           </Row>
         </Card>
@@ -443,17 +496,15 @@ function Finora({
           <View style={{ flex: 1, gap: 5 }}>
             <T style={{ fontSize: 13, fontWeight: "500" }}>{expense.title}</T>
             <T muted style={{ fontSize: 11 }}>
-              {group?.name || expense.category} · {prettyDate(expense.date)}
+              {group?.name || expense.category} · {prettyDate(expense.date)} · Paid by {personName(expense.paidBy)}
             </T>
           </View>
           <View style={{ alignItems: "flex-end", gap: 5 }}>
             <T style={{ fontSize: 14, fontWeight: "600" }}>
-              −{money(myShare(expense), true)}
+              {money(expense.amount, true)}
             </T>
             <T muted style={{ fontSize: 10 }}>
-              {expense.splits.length > 1
-                ? `Split with ${expense.splits.length - 1} ${expense.splits.length === 2 ? "friend" : "friends"}`
-                : expense.method}
+              {expense.method === "Settlement" ? "Payment" : involvesMe(expense) ? "Your share " + money(myShare(expense), true) : expense.method}
             </T>
           </View>
         </Row>
@@ -940,7 +991,7 @@ function Finora({
               style={{ padding: 9 }}
             >
               <Bell size={19} color={c.ink} strokeWidth={1.7} />
-              {alerts.length > 0 && (
+              {(alerts.length > 0 || daily.dailyMessages.length > 0) && (
                 <View
                   style={{
                     position: "absolute",
@@ -1083,10 +1134,17 @@ function Finora({
                 <View
                   style={{ flexDirection: "row", flexWrap: "wrap", gap: 17 }}
                 >
-                  <View
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => {
+                      setMonth(daily.date.slice(0, 7));
+                      setFilter("Today");
+                      setQuery("");
+                      go("Expenses");
+                    }}
                     style={{
                       flex: width >= 750 ? 1.3 : undefined,
-                      flexBasis: width < 750 ? "100%" : undefined,
+                      flexBasis: width < 750 ? "100%" : 220,
                       minHeight: 173,
                       backgroundColor: "#24553e",
                       borderRadius: 20,
@@ -1120,9 +1178,9 @@ function Finora({
                     />
                     <Row style={{ justifyContent: "space-between" }}>
                       <T style={{ fontSize: 12, color: "#d7e5d4" }}>
-                        Your monthly spending
+                        Today’s Spend
                       </T>
-                      <Wallet size={18} color="#c5d6bc" strokeWidth={1.6} />
+                      <CalendarDays size={18} color="#c5d6bc" strokeWidth={1.6} />
                     </Row>
                     <T
                       style={{
@@ -1134,9 +1192,9 @@ function Finora({
                         marginBottom: 17,
                       }}
                     >
-                      {money(spent - (spent % 100))}
+                      {money(daily.spent - (daily.spent % 100))}
                       <T style={{ color: "#b7cdb5", fontSize: 17 }}>
-                        .{String(spent % 100).padStart(2, "0")}
+                        .{String(daily.spent % 100).padStart(2, "0")}
                       </T>
                     </T>
                     <Row style={{ gap: 7 }}>
@@ -1150,12 +1208,26 @@ function Finora({
                         <ChartNoAxesCombined size={12} color="#c5dbb9" />
                       </View>
                       <T style={{ fontSize: 10, color: "#d7e5d4" }}>
-                        {money(Math.max(0, budget - spent))} left in your
-                        monthly budget
+                        {daily.spent > DAILY_LIMIT
+                          ? `${money(daily.spent - DAILY_LIMIT, true)} over your ₹300 limit`
+                          : `${money(DAILY_LIMIT - daily.spent, true)} left of your ₹300 daily limit`}
                       </T>
                     </Row>
-                  </View>
+                  </Pressable>
                   {[
+                    {
+                      label: "Monthly Spending",
+                      amount: spent,
+                      icon: Wallet,
+                      sub: `${money(Math.max(0, budget - spent))} left in your monthly budget`,
+                      color: c.green,
+                      bg: c.pale,
+                      onPress: () => {
+                        setFilter("All");
+                        setQuery("");
+                        go("Expenses");
+                      },
+                    },
                     {
                       label: "You’re owed",
                       amount: owed,
@@ -1193,6 +1265,7 @@ function Finora({
                         style={{
                           flex: 1,
                           flexBasis: width < 750 ? "45%" : undefined,
+                          minWidth: width >= 750 ? 145 : undefined,
                         }}
                       >
                         <Card
@@ -1228,7 +1301,7 @@ function Finora({
                               marginBottom: 17,
                             }}
                           >
-                            {money(stat.amount)}
+                            {money(stat.amount, stat.label !== "Money Saved")}
                           </T>
                           <T muted style={{ fontSize: 10 }}>
                             {stat.sub}
@@ -1462,7 +1535,30 @@ function Finora({
             )}
             {page === "Expenses" && (
               <>
-                <Card>
+                <Row style={{ flexWrap: "wrap" }}>
+                  <Chip label="All expenses" selected={!outsideView} onPress={() => setOutsideView(false)} />
+                  <Chip label="Outside groups" selected={outsideView} onPress={() => setOutsideView(true)} />
+                </Row>
+                {outsideView ? (
+                  <>
+                    <Row style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
+                      <T muted>Outside-group balances and transactions · All time</T>
+                      <Button title="Group balances" small variant="secondary" onPress={() => go("Groups")} />
+                    </Row>
+                    {outsideSections.map(section => (
+                      <Card key={section.label} style={{ gap: 8 }}>
+                        <SectionTitle title={section.label} />
+                        {section.pairs.map(pair => (
+                          <BalanceRow key={JSON.stringify([pair.from, pair.to])} payment={pair}
+                            onDetails={() => setBalanceDetail({ pair })} onPaid={() => recordOutsidePayment(pair)} />
+                        ))}
+                        {section.pairs.length === 0 && <T muted>No outstanding balances.</T>}
+                        {section.expenses.map((expense, i) => <ExpenseRow key={expense.id} expense={expense} last={i === section.expenses.length - 1} />)}
+                        {section.expenses.length === 0 && <T muted>No transactions yet.</T>}
+                      </Card>
+                    ))}
+                  </>
+                ) : <Card>
                   <Row
                     style={{
                       flexWrap: "wrap",
@@ -1486,19 +1582,22 @@ function Finora({
                     />
                   </Row>
                   <Row style={{ flexWrap: "wrap", marginBottom: 15 }}>
-                    {["All", ...categories].map((cat) => (
+                    {["All", "Today", ...categories].map((cat) => (
                       <Chip
                         key={cat}
                         label={cat}
                         selected={filter === cat}
-                        onPress={() => setFilter(cat)}
+                        onPress={() => {
+                          if (cat === "Today") setMonth(daily.date.slice(0, 7));
+                          setFilter(cat);
+                        }}
                       />
                     ))}
                   </Row>
                   {(() => {
                     const found = recent.filter(
                       (e) =>
-                        (filter === "All" || e.category === filter) &&
+                        (filter === "All" || (filter === "Today" ? e.date === daily.date : e.category === filter)) &&
                         `${e.title} ${e.category} ${e.note}`
                           .toLowerCase()
                           .includes(query.toLowerCase()),
@@ -1518,7 +1617,7 @@ function Finora({
                       />
                     );
                   })()}
-                </Card>
+                </Card>}
               </>
             )}
             {(page === "Groups" || page === "Trips") &&
@@ -1592,52 +1691,16 @@ function Finora({
                       )}
                     </Card>
                     <Card style={{ flex: 1, minWidth: 240 }}>
-                      <SectionTitle title="A simpler way to settle" />
+                      <SectionTitle title="Group balances" />
                       {(() => {
-                        const payments = simplifyDebts(
-                          groupNets.find((g) => g.group.id === currentGroup.id)!
-                            .net,
-                        );
-                        return payments.length ? (
-                          payments.map((p, i) => (
-                            <Row
-                              key={i}
-                              style={{ paddingVertical: 12, flexWrap: "wrap" }}
-                            >
-                              <View style={{ flex: 1, gap: 6 }}>
-                                <T style={{ fontSize: 12 }}>
-                                  {
-                                    state.users.find((u) => u.id === p.from)
-                                      ?.name
-                                  }{" "}
-                                  →{" "}
-                                  {state.users.find((u) => u.id === p.to)?.name}
-                                </T>
-                                <T style={{ fontSize: 18, fontWeight: "600" }}>
-                                  {money(p.amount, true)}
-                                </T>
-                              </View>
-                              <Button
-                                title="Record paid"
-                                small
-                                variant="secondary"
-                                onPress={() =>
-                                  settle(
-                                    currentGroup.id,
-                                    p.from,
-                                    p.to,
-                                    p.amount,
-                                  )
-                                }
-                              />
-                            </Row>
-                          ))
-                        ) : (
-                          <Empty
-                            title="All settled up ✨"
-                            description="Good memories. No loose ends."
-                          />
-                        );
+                        const expenses = state.expenses.filter(expense => expense.groupId === currentGroup.id);
+                        const settlements = state.settlements.filter(payment => payment.groupId === currentGroup.id);
+                        const plan = groupSettlementPlan(expenses, settlements);
+                        return plan.length ? plan.map(payment => (
+                          <BalanceRow key={JSON.stringify([payment.from, payment.to])} payment={payment}
+                            onDetails={() => setBalanceDetail({ group: currentGroup.name, payment, expenses, settlements })}
+                            onPaid={() => settle(currentGroup.id, payment.from, payment.to, payment.amount)} />
+                        )) : <Empty title="All settled up" description="There are no outstanding group balances." />;
                       })()}
                     </Card>
                   </Row>
@@ -1807,58 +1870,6 @@ function Finora({
                           </T>
                         </Card>
                       )}
-                      <Card>
-                        <SectionTitle title="Expenses outside groups" />
-                        {simplifyDebts(personalNet).map((p, i) => (
-                          <Row key={i} style={{ paddingVertical: 12 }}>
-                            <T style={{ flex: 1 }}>
-                              {state.users.find((u) => u.id === p.from)?.name} →{" "}
-                              {state.users.find((u) => u.id === p.to)?.name}
-                            </T>
-                            <T>{money(p.amount, true)}</T>
-                            <Button
-                              title="Record paid"
-                              small
-                              variant="secondary"
-                              onPress={() =>
-                                setConfirm({
-                                  title: "Record this payment?",
-                                  message: `Record ${money(p.amount, true)} as already paid. No money will be transferred.`,
-                                  action: () =>
-                                    update(
-                                      (s) => ({
-                                        ...s,
-                                        expenses: [
-                                          ...s.expenses,
-                                          {
-                                            id: uid(),
-                                            title: "Friend settlement",
-                                            amount: p.amount,
-                                            category: "Other",
-                                            date: today(),
-                                            paidBy: p.from,
-                                            splits: [
-                                              {
-                                                userId: p.to,
-                                                amount: p.amount,
-                                              },
-                                            ],
-                                            note: "Settlement — excluded from spending",
-                                            method: "Settlement",
-                                          },
-                                        ],
-                                      }),
-                                      "Payment recorded.",
-                                    ),
-                                })
-                              }
-                            />
-                          </Row>
-                        ))}
-                        {simplifyDebts(personalNet).length === 0 && (
-                          <T muted>You’re all square outside your groups.</T>
-                        )}
-                      </Card>
                     </>
                   )}
                 </>
@@ -2038,18 +2049,18 @@ function Finora({
             {page === "Settings" && (
               <>
                 <Card style={{ gap: 20 }}>
-                  <SectionTitle title="My account" />
+                  <SectionTitle title="My profile" />
                   <T style={{ fontSize: 20, fontWeight: "600" }}>
                     {accountUser.name}
                   </T>
                   <T muted>{accountUser.email}</T>
                   <Button
-                    title="Manage account & password"
+                    title="Manage profile and backups"
                     onPress={openAccount}
                     variant="secondary"
                   />
                   <T muted style={{ fontSize: 12 }}>
-                    Your account is connected to the Finora database.
+                    Your records are saved on this device and work offline.
                   </T>
                 </Card>
                 <Card>
@@ -2070,7 +2081,7 @@ function Finora({
                   <T muted style={{ lineHeight: 22 }}>
                     {social
                       ? "This social ledger is visible to every member of this space. Your personal records stay private."
-                      : "This ledger belongs only to your account. Adding a personal contact does not share your records with that person."}
+                      : "This ledger is stored on your device. Friends and groups can be tracked without inviting anyone."}
                   </T>
                   <Button
                     title="Export this month"
@@ -2297,6 +2308,7 @@ function Finora({
                 selected={month === m}
                 onPress={() => {
                   setMonth(m);
+                  if (filter === "Today") setFilter("All");
                   setShowMonths(false);
                 }}
               />
@@ -2307,9 +2319,27 @@ function Finora({
       {notifications && (
         <Sheet
           title="A gentle heads-up"
-          subtitle="Your in-app reminders"
+          subtitle="Up to three daily notifications"
           onClose={() => setNotifications(false)}
         >
+          {Platform.OS !== "web" && !daily.systemEnabled && (
+            <Button title="Enable phone notifications" onPress={() => void daily.enableSystemNotifications()} />
+          )}
+          {Platform.OS === "web" && <T muted>Daily reminders appear here and while Finora is open.</T>}
+          {daily.dailyMessages.map(message => (
+            <Card key={message.id} style={{ padding: 18 }}>
+              <Row>
+                <Bell size={18} color={c.green} />
+                <View style={{ flex: 1, gap: 5 }}>
+                  <T style={{ fontWeight: "600" }}>{message.title}</T>
+                  <T muted>{message.body}</T>
+                </View>
+              </Row>
+            </Card>
+          ))}
+          {alerts.length ? (
+            <T muted style={{ fontSize: 11 }}>Budget and bill status</T>
+          ) : null}
           {alerts.length ? (
             alerts.map((a, i) => (
               <Card key={i} style={{ padding: 18 }}>
@@ -2319,12 +2349,12 @@ function Finora({
                 </Row>
               </Card>
             ))
-          ) : (
+          ) : daily.dailyMessages.length === 0 ? (
             <Empty
               title="You’re all caught up"
-              description="Budget alerts and upcoming bills will appear here."
+              description="Money reminders, spending alerts and upcoming bills appear here."
             />
-          )}
+          ) : null}
           <T muted style={{ fontSize: 11 }}>
             Budget alerts reflect {monthLabel(month)}. Renewal reminders cover
             the coming week.
@@ -2374,6 +2404,7 @@ function Finora({
           />
         </Sheet>
       )}
+      {balanceDetail && <BalanceDetails detail={balanceDetail} name={personName} close={() => setBalanceDetail(null)} />}
       {selectedExpense && (
         <Sheet
           title={selectedExpense.title}
@@ -2389,7 +2420,7 @@ function Finora({
           </T>
           {!!selectedExpense.note && <T>{selectedExpense.note}</T>}
           <Card style={{ gap: 14 }}>
-            <T style={{ fontWeight: "600" }}>Everyone’s share</T>
+            <T style={{ fontWeight: "600" }}>{selectedExpense.method === "Settlement" ? "Paid to" : "Everyone’s share"}</T>
             {selectedExpense.splits.map((s) => (
               <Row key={s.userId} style={{ justifyContent: "space-between" }}>
                 <T>{state.users.find((u) => u.id === s.userId)?.name}</T>
@@ -2398,16 +2429,15 @@ function Finora({
             ))}
           </Card>
           <Button
-            title="Delete expense"
+            title={selectedExpense.method === "Settlement" ? "Undo payment" : "Delete expense"}
             icon={Trash2}
             variant="secondary"
             onPress={() => {
               const id = selectedExpense.id;
               setSelectedExpense(null);
               setConfirm({
-                title: "Delete this expense?",
-                message:
-                  "The expense will be removed and group balances recalculated. Recorded settlements will remain.",
+                title: selectedExpense.method === "Settlement" ? "Undo this payment?" : "Delete this expense?",
+                message: "Finora will recalculate the affected balances.",
                 action: () =>
                   update(
                     (s) => ({

@@ -150,7 +150,10 @@ export function allocate(
   )
     throw new Error("Choose people and valid positive split weights.");
   const sum = weights.reduce((a, b) => a + b, 0);
-  const raw = weights.map((w) => (total * w) / sum),
+  const scale = Math.max(...weights);
+  const normalized = Number.isFinite(sum) && Number.isFinite(total * scale) ? weights : weights.map(w => w / scale);
+  const denominator = normalized.reduce((a, b) => a + b, 0);
+  const raw = normalized.map((w) => (total * w) / denominator),
     values = raw.map(Math.floor);
   const order = raw
     .map((n, i) => ({ i, remainder: n - values[i] }))
@@ -163,39 +166,45 @@ export function allocate(
     values[order[i % order.length].i]++;
   return ids.map((userId, i) => ({ userId, amount: values[i] }));
 }
+export function exactSplit(total: number, shares: Split[]): Split[] {
+  if (!shares.length || new Set(shares.map(share => share.userId)).size !== shares.length ||
+      shares.some(share => !Number.isSafeInteger(share.amount) || share.amount < 0) ||
+      shares.reduce((sum, share) => sum + share.amount, 0) !== total)
+    throw new Error("Use each person once and make sure the exact amounts add up to the expense total.");
+  return shares;
+}
 export function itemizedSplit(
   items: { amount: number; people: string[] }[],
   fees: number,
 ): Split[] {
   if (!items.length || !Number.isSafeInteger(fees) || fees < 0)
     throw new Error("Add at least one item and valid fees.");
-  const totals: Record<string, number> = {};
+  const totals = new Map<string, number>();
   items.forEach((item) => {
     if (item.amount <= 0) throw new Error("Each item needs a price.");
     allocate(item.amount, item.people).forEach(
-      (s) => (totals[s.userId] = (totals[s.userId] || 0) + s.amount),
+      (s) => totals.set(s.userId, (totals.get(s.userId) ?? 0) + s.amount),
     );
   });
-  const ids = Object.keys(totals);
+  const ids = [...totals.keys()];
   return allocate(
     fees,
     ids,
-    ids.map((id) => totals[id]),
-  ).map((s) => ({ userId: s.userId, amount: totals[s.userId] + s.amount }));
+    ids.map((id) => totals.get(id)!),
+  ).map((s) => ({ userId: s.userId, amount: totals.get(s.userId)! + s.amount }));
 }
 export function balances(expenses: Expense[], settlements: Settlement[] = []) {
-  const result: Record<string, number> = {};
-  expenses.forEach((e) => {
-    result[e.paidBy] = (result[e.paidBy] || 0) + e.amount;
-    e.splits.forEach(
-      (s) => (result[s.userId] = (result[s.userId] || 0) - s.amount),
-    );
-  });
-  settlements.forEach((s) => {
-    result[s.from] = (result[s.from] || 0) + s.amount;
-    result[s.to] = (result[s.to] || 0) - s.amount;
-  });
-  return result;
+  const result = new Map<string, number>();
+  const add = (id: string, amount: number) => result.set(id, (result.get(id) ?? 0) + amount);
+  for (const e of expenses) {
+    add(e.paidBy, e.amount);
+    for (const share of e.splits) add(share.userId, -share.amount);
+  }
+  for (const s of settlements) {
+    add(s.from, s.amount);
+    add(s.to, -s.amount);
+  }
+  return Object.fromEntries(result);
 }
 // Greedy net settlement: at most n-1 transfers, without circular debts.
 // It reduces transfers but is not a globally minimum-transfer optimizer.

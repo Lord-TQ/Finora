@@ -13,6 +13,7 @@ import {
   uid,
   parseMoney,
   allocate,
+  exactSplit,
   itemizedSplit,
   money,
   validDate,
@@ -87,9 +88,7 @@ export function ExpenseForm({
         userId,
         amount: weights[userId] === "0" ? 0 : parseMoney(weights[userId] || ""),
       }));
-      if (splits.reduce((a, s) => a + s.amount, 0) !== total)
-        throw new Error("Exact amounts must add up to the expense total.");
-      return { total, splits };
+      return { total, splits: exactSplit(total, splits) };
     }
     const values = selected.map((id) => Number(weights[id] || 0));
     if (
