@@ -2,7 +2,7 @@ import React, { useMemo } from "react";
 import qrcode from "qrcode-generator";
 import Svg, { Path, Rect } from "react-native-svg";
 
-export function InvitationQr({ url }: { url: string }) {
+export function InvitationQr({ url, label = "Friend invitation QR code" }: { url: string; label?: string }) {
   const { size, path } = useMemo(() => {
     const qr = qrcode(0, "M");
     qr.addData(url);
@@ -17,7 +17,7 @@ export function InvitationQr({ url }: { url: string }) {
     return { size: size + 8, path: cells.join("") };
   }, [url]);
   return (
-    <Svg width={196} height={196} viewBox={`0 0 ${size} ${size}`} accessibilityLabel="Friend invitation QR code">
+    <Svg width={196} height={196} viewBox={`0 0 ${size} ${size}`} accessibilityLabel={label}>
       <Rect width={size} height={size} fill="#fff" />
       <Path d={path} fill="#111" />
     </Svg>

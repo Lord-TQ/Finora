@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
-const personSchema = z.object({
+export const personSchema = z.object({
   display_name: z.string(),
   username: z.string(),
   finora_id: z.string(),

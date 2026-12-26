@@ -93,6 +93,7 @@ import { useWorkspace } from "./src/AccountShell";
 import { LocalShell } from "./src/LocalShell";
 import { OnlineAccount } from "./src/OnlineAccount";
 import { Friends, launchFriendInvite } from "./src/Friends";
+import { Collaboration, launchGroupInvite } from "./src/Collaboration";
 import { useDailyNotifications } from "./src/useDailyNotifications";
 import { DAILY_LIMIT } from "./src/spendingNotifications";
 import {
@@ -212,7 +213,7 @@ function Finora({
     { width } = useWindowDimensions(),
     desktop = width >= 1050,
     wide = width >= 1250;
-  const [page, setPage] = useState<Page>(() => launchFriendInvite() ? "Friends" : "Overview"),
+  const [page, setPage] = useState<Page>(() => launchGroupInvite() ? "Groups" : launchFriendInvite() ? "Friends" : "Overview"),
     [form, setForm] = useState<FormKind | null>(null),
     [outsideView, setOutsideView] = useState(false),
     [balanceDetail, setBalanceDetail] = useState<BalanceDetail | null>(null),
@@ -1106,27 +1107,13 @@ function Finora({
                     onPress={() => setShowMonths(true)}
                   />
                 )}
-                {page !== "Friends" && <Button
-                  title={
-                    page === "Savings"
-                      ? "Add savings"
-                      : page === "Groups" && !currentGroup
-                        ? "New group"
-                        : page === "Trips" && !currentGroup
-                          ? "New trip"
-                          : "Add expense"
-                  }
-                  icon={Plus}
-                  onPress={() =>
-                    page === "Savings"
-                      ? setForm("goal")
-                      : page === "Groups" && !currentGroup
-                        ? setForm("group")
-                        : page === "Trips" && !currentGroup
-                          ? setForm("trip")
-                          : addExpense(currentGroup?.id)
-                  }
-                />}
+                {page !== "Friends" && ((page !== "Groups" && page !== "Trips") || currentGroup) && (
+                  <Button
+                    title={page === "Savings" ? "Add savings" : "Add expense"}
+                    icon={Plus}
+                    onPress={() => page === "Savings" ? setForm("goal") : addExpense(currentGroup?.id)}
+                  />
+                )}
               </Row>
             </Row>
             {!!storageError && (
@@ -1399,8 +1386,8 @@ function Finora({
                             <Empty
                               title="Find your people"
                               description="Create a group for your home, friends, or next adventure."
-                              action="Create a group"
-                              onPress={() => setForm("group")}
+                              action="Open groups"
+                              onPress={() => go("Groups")}
                             />
                           </Card>
                         )}
@@ -1772,7 +1759,17 @@ function Finora({
                   </Card>
                 </>
               ) : (
-                <>
+                <Collaboration
+                  kind={page === "Trips" ? "trip" : "group"}
+                  localGroups={state.groups}
+                  localUsers={state.users}
+                  openAccount={() => go("Settings")}
+                  createLocal={() => setForm(page === "Trips" ? "trip" : "group")}
+                  openKind={(kind) => go(kind === "trip" ? "Trips" : "Groups")}
+                >
+                  {state.groups.some((g) => g.kind === (page === "Trips" ? "trip" : "group")) && (
+                    <SectionTitle title={page === "Trips" ? "Trips on this device" : "Groups on this device"} />
+                  )}
                   <Row style={{ flexWrap: "wrap", alignItems: "stretch" }}>
                     {state.groups
                       .filter(
@@ -1783,24 +1780,6 @@ function Finora({
                         <GroupTile key={g.id} group={g} />
                       ))}
                   </Row>
-                  {!state.groups.some(
-                    (g) => g.kind === (page === "Groups" ? "group" : "trip"),
-                  ) && (
-                    <Card>
-                      <Empty
-                        title={
-                          page === "Trips"
-                            ? "Where to next?"
-                            : "Your people, in one place"
-                        }
-                        description="Create a shared space and make splitting the little things effortless."
-                        action={page === "Trips" ? "New trip" : "New group"}
-                        onPress={() =>
-                          setForm(page === "Trips" ? "trip" : "group")
-                        }
-                      />
-                    </Card>
-                  )}
                   {page === "Groups" && (
                     <>
                       {social ? (
@@ -1878,7 +1857,7 @@ function Finora({
                       )}
                     </>
                   )}
-                </>
+                </Collaboration>
               ))}
             {page === "Savings" && (
               <>
