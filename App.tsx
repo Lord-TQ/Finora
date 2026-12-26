@@ -92,6 +92,7 @@ import { emptyState } from "./src/empty";
 import { useWorkspace } from "./src/AccountShell";
 import { LocalShell } from "./src/LocalShell";
 import { OnlineAccount } from "./src/OnlineAccount";
+import { Friends, launchFriendInvite } from "./src/Friends";
 import { useDailyNotifications } from "./src/useDailyNotifications";
 import { DAILY_LIMIT } from "./src/spendingNotifications";
 import {
@@ -108,6 +109,7 @@ type Page =
   | "Expenses"
   | "Groups"
   | "Trips"
+  | "Friends"
   | "Savings"
   | "Insights"
   | "Settings";
@@ -117,6 +119,7 @@ const navigation: { title: Page; icon: LucideIcon }[] = [
   { title: "Monthly Expenses", icon: CalendarDays },
   { title: "Groups", icon: Users },
   { title: "Trips", icon: Plane },
+  { title: "Friends", icon: Users },
   { title: "Savings", icon: Sprout },
   { title: "Insights", icon: ChartNoAxesCombined },
 ];
@@ -209,7 +212,7 @@ function Finora({
     { width } = useWindowDimensions(),
     desktop = width >= 1050,
     wide = width >= 1250;
-  const [page, setPage] = useState<Page>("Overview"),
+  const [page, setPage] = useState<Page>(() => launchFriendInvite() ? "Friends" : "Overview"),
     [form, setForm] = useState<FormKind | null>(null),
     [outsideView, setOutsideView] = useState(false),
     [balanceDetail, setBalanceDetail] = useState<BalanceDetail | null>(null),
@@ -769,7 +772,9 @@ function Finora({
               ? "Make someday a little closer."
               : page === "Insights"
                 ? "Know where your money goes."
-                : "Make yourself at home.");
+                : page === "Friends"
+                  ? "Find people and manage friend requests."
+                  : "Make yourself at home.");
   return (
     <View style={{ flex: 1, flexDirection: "row" }}>
       <StatusBar style={state.dark ? "light" : "dark"} />
@@ -1101,7 +1106,7 @@ function Finora({
                     onPress={() => setShowMonths(true)}
                   />
                 )}
-                <Button
+                {page !== "Friends" && <Button
                   title={
                     page === "Savings"
                       ? "Add savings"
@@ -1121,7 +1126,7 @@ function Finora({
                           ? setForm("trip")
                           : addExpense(currentGroup?.id)
                   }
-                />
+                />}
               </Row>
             </Row>
             {!!storageError && (
@@ -2047,6 +2052,7 @@ function Finora({
                 </Row>
               </>
             )}
+            {page === "Friends" && <Friends openAccount={() => go("Settings")} />}
             {page === "Settings" && (
               <>
                 <Card style={{ gap: 20 }}>
