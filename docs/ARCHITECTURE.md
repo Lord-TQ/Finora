@@ -20,9 +20,10 @@ Overview
 Expenses → search / categories / month / CSV / outside-group transactions and balances
 Groups → new group / local friends / group details and settlements
 Trips → new trip with dates / trip detail / shared ledger / settlements
+Friends → search / incoming and sent requests / profiles / invitations
 Savings → create goal / progress / weekly projection / contributions
 Insights → weekly chart / category chart / budgets / spending callouts
-Settings → local profile / theme / full ledger backup and restore / reset
+Settings → local profile / optional online account / theme / full ledger backup and restore / reset
 ```
 
 ## UI layouts
@@ -59,11 +60,15 @@ Outside groups, Finora tracks balances between each pair of people. Opposite-dir
 
 Split allocation uses the largest-remainder method: floor each exact proportional share, then distribute remaining paise in order of fractional remainder. Itemized fees use the already-allocated item subtotals as their weights.
 
+## Online identity and friends
+
+Supabase Auth, account profiles, and social connections form an optional online workspace. The Friends screen uses account-scoped memory and authenticated database functions. Request and friendship Realtime events refresh those views. The on-device finance ledger uses its original AsyncStorage key and format. The legacy Express server remains available to its existing clients. See [Supabase setup and access rules](SUPABASE.md) for the schema, policies, and verification commands.
+
 ## Production roadmap
 
-1. **Accounts:** add Supabase or Firebase authentication, consent-based email/Google/Apple login, user profiles, database migrations, authorization, and account deletion. Store credentials in platform-secure storage.
-2. **Tracking:** move workspace data to scoped backend tables, introduce schema migrations, offline synchronization and conflict handling, backup/restore, expense editing, and attachment storage.
-3. **Friends and splitting:** accept invites, verify group membership server-side, enforce ledger invariants in transactions, and keep an immutable financial audit trail. Persist full itemized receipts for later editing.
+1. **Accounts:** account deletion and potential consent-based Google and Apple sign-in.
+2. **Tracking:** improve local expense editing and attachment storage. Personal finance data stays on the device.
+3. **Shared splitting:** verify membership server-side, use explicit shared-expense records, enforce ledger invariants in transactions, and track access to the shared ledger.
 4. **Groups:** real-time updates, join links/QR codes, member roles, invitation expiry, and notification preferences. Gate membership changes against outstanding balances.
 5. **Trips:** currency-specific ledgers, an exchange-rate provider, historical rate timestamps, original amounts, and explicit conversion/rounding rules. Never revalue an existing expense silently.
 6. **Savings:** contribution/withdrawal history, goal editing/archival, optional round-up simulation, and richer forecasts.
@@ -72,4 +77,4 @@ Split allocation uses the largest-remainder method: floor each exact proportiona
 
 ## Important boundaries
 
-The UI records settlements; it never claims to execute a payment. All displayed sample data is labeled. Online identity, collaborative editing, background billing, and automatic exchange rates require real external services and remain explicit future work.
+The UI records settlements; it never claims to execute a payment. All displayed sample data is labeled. Collaborative editing, background billing, and automatic exchange rates remain future work.
