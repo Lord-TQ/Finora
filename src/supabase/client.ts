@@ -4,7 +4,8 @@ import { Platform } from "react-native";
 import { publicSupabaseConfig } from "./publicConfig";
 import { sessionStorage } from "./sessionStorage";
 
-const config = publicSupabaseConfig(
+export const privateMode = process.env.EXPO_PUBLIC_FINORA_PRIVATE === "1" || process.env.EXPO_PUBLIC_SUPABASE_URL?.includes("oyqavkfitehshxpzfcmy");
+const config = privateMode ? null : publicSupabaseConfig(
   process.env.EXPO_PUBLIC_SUPABASE_URL,
   process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
 );

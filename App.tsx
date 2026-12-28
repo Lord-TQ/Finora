@@ -91,6 +91,8 @@ import { DIRECT_PAYMENT_NOTE, groupSettlementPlan, outsideGroupBalances, PairBal
 import { emptyState } from "./src/empty";
 import { useWorkspace } from "./src/AccountShell";
 import { LocalShell } from "./src/LocalShell";
+import {privateMode} from "./src/supabase/client";
+import {PrivateProvider,PrivatePanel,PrivateAccount} from "./src/Private";
 import { OnlineAccount } from "./src/OnlineAccount";
 import { Friends, launchFriendInvite } from "./src/Friends";
 import { Collaboration, launchGroupInvite } from "./src/Collaboration";
@@ -176,10 +178,12 @@ function Logo({ small = false }: { small?: boolean }) {
     </Row>
   );
 }
-export default function App() {
+export default function App(){return privateMode && Platform.OS === "android" ? <PrivateProvider><Root/></PrivateProvider> : <Root/>}
+const encrypted=privateMode && Platform.OS === "android";
+function Root() {
   return (
     <SafeAreaProvider>
-      <SharedSyncRunner />
+      {!encrypted && <SharedSyncRunner />}
       <Theme.Provider value={light}>
         <SafeAreaView style={{ flex: 1, backgroundColor: light.bg }}>
           <LocalShell>
@@ -778,7 +782,7 @@ function Finora({
               : page === "Insights"
                 ? "Know where your money goes."
                 : page === "Friends"
-                  ? "Find people and manage friend requests."
+                  ? encrypted ? "Connect by private invite." : "Find people and manage friend requests."
                   : "Make yourself at home.");
   return (
     <View style={{ flex: 1, flexDirection: "row" }}>
@@ -1542,7 +1546,7 @@ function Finora({
                       <T muted>Outside-group balances and transactions · All time</T>
                       <Button title="Group balances" small variant="secondary" onPress={() => go("Groups")} />
                     </Row>
-                    <SharedExpenses />
+                    {encrypted ? <PrivatePanel kind="all"/> : <SharedExpenses />}
                     {outsideSections.map(section => (
                       <Card key={section.label} style={{ gap: 8 }}>
                         <SectionTitle title={section.label} />
@@ -1764,6 +1768,8 @@ function Finora({
                   </Card>
                 </>
               ) : (
+                <>
+                {encrypted && <PrivatePanel kind={page==="Trips"?"trip":"group"}/>}
                 <Collaboration
                   kind={page === "Trips" ? "trip" : "group"}
                   localGroups={state.groups}
@@ -1862,7 +1868,7 @@ function Finora({
                       )}
                     </>
                   )}
-                </Collaboration>
+                </Collaboration></>
               ))}
             {page === "Savings" && (
               <>
@@ -2036,10 +2042,10 @@ function Finora({
                 </Row>
               </>
             )}
-            {page === "Friends" && <Friends openAccount={() => go("Settings")} />}
+            {page === "Friends" && (encrypted ? <PrivatePanel/> : <Friends openAccount={() => go("Settings")} />)}
             {page === "Settings" && (
               <>
-                <SharedSyncPanel />
+                {!encrypted && <SharedSyncPanel />}
                 <Card style={{ gap: 20 }}>
                   <SectionTitle title="My profile" />
                   <T style={{ fontSize: 20, fontWeight: "600" }}>
@@ -2055,7 +2061,7 @@ function Finora({
                     Your records are saved on this device and work offline.
                   </T>
                 </Card>
-                <OnlineAccount />
+                {encrypted?<PrivateAccount/>:<OnlineAccount />}
                 <Card>
                   <SectionTitle title="Appearance" />
                   <Row style={{ justifyContent: "space-between" }}>
@@ -2315,7 +2321,7 @@ function Finora({
           subtitle="Spending reminders and shared activity"
           onClose={() => setNotifications(false)}
         >
-          <SharedExpenses inbox />
+          {encrypted?<PrivatePanel kind="inbox"/>:<SharedExpenses inbox />}
           {Platform.OS !== "web" && !daily.systemEnabled && (
             <Button title="Enable phone notifications" onPress={() => void daily.enableSystemNotifications()} />
           )}
@@ -2399,7 +2405,8 @@ function Finora({
         </Sheet>
       )}
       {balanceDetail && <BalanceDetails detail={balanceDetail} name={personName} close={() => setBalanceDetail(null)} />}
-      {selectedExpense && publishing && <SharedExpenses source={{ localId: selectedExpense.id, title: selectedExpense.title,
+      {selectedExpense && publishing && encrypted && <Sheet title="Choose who to notify" onClose={()=>setPublishing(false)}><PrivatePanel kind="all" source={{title:selectedExpense.title,spent_on:selectedExpense.date,amount:selectedExpense.amount}}/></Sheet>}
+      {selectedExpense && publishing && !encrypted && <SharedExpenses source={{ localId: selectedExpense.id, title: selectedExpense.title,
         category: selectedExpense.category, spent_on: selectedExpense.date, amount: selectedExpense.amount }} close={() => setPublishing(false)} />}
       {selectedExpense && !publishing && (
         <Sheet
