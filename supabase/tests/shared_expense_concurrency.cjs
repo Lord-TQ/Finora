@@ -35,8 +35,21 @@ async function main() {
     assert.equal(a.value,b.value);
     assert.equal(await query(`select count(*) from public.shared_expense_notifications where expense_id='${a.value}';`),"1");
     console.log("Concurrent publish created one expense and one recipient notice.");
+    const payment = await query(`
+      begin; set local role authenticated; set local request.jwt.claim.sub = '${peer}';
+      select public.create_finora_settlement(repeat('b',64), '${author}', 30); commit;
+    `);
+    assert.match(payment, /^[a-f0-9-]{36}$/);
+    const confirm = `begin; set local role authenticated; set local request.jwt.claim.sub = '${author}';
+      select public.respond_finora_settlement('${payment}','confirmed');
+      select pg_sleep(0.25); commit;`;
+    const confirmations = await Promise.allSettled([query(confirm),query(confirm)]);
+    for (const result of confirmations) if (result.status === "rejected") throw result.reason;
+    assert.equal(await query(`select amount from finora_expenses.outside_net('${author}') where party_id='${peer}';`),"20");
+    console.log("Concurrent receipt confirmation applied the transfer exactly once.");
   } finally {
     await query(`begin;
+      delete from public.shared_settlements where sender_id='${peer}' and recipient_id='${author}';
       delete from public.shared_expense_operations where actor_id='${author}';
       delete from public.shared_expense_events where actor_id='${author}';
       delete from public.shared_expense_notifications where expense_id in (select id from public.shared_expenses where author_id='${author}');

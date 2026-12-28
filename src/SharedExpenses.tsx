@@ -10,6 +10,7 @@ import { createFriendsService } from "./supabase/friends";
 import { createSharedExpenses, expenseOperation, SharedExpense, SharedExpenseDetail } from "./supabase/sharedExpenses";
 import { ExpenseSeed, SharedExpenseForm, SpendPerson } from "./SharedExpenseForm";
 import { groupError, useGroupAction } from "./useGroupData";
+import { SharedBalances } from "./SharedBalances";
 import { subscribeToSharedChanges } from "./supabase/sharedRealtime";
 
 type Props = { group?: string; source?: ExpenseSeed & { localId: string }; inbox?: boolean; close?: () => void };
@@ -183,6 +184,7 @@ function ExpenseWorkspace({ client, session, group, source, inbox, close }: Prop
   return <>
     {!source && <Card style={{ gap: 12 }}>
       <SectionTitle title={inbox ? "Shared expense notifications" : "Shared expenses"} />
+      {!inbox && <SharedBalances client={client} token={token} group={group} refreshTick={attempt} changed={refresh} />}
       <Row style={{ flexWrap: "wrap" }}>
         <Button title="Refresh shared expenses" small variant="secondary" onPress={refresh} />
         {group && <Button title="Add shared expense" small onPress={() => { action.clear(); setEditor({ operation: expenseOperation() }); }} />}

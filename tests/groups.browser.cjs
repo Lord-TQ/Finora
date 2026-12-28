@@ -30,6 +30,8 @@ const token = data => Buffer.from(JSON.stringify(data)).toString("base64url");
     const sent = [];
     const groups = [];
     let published;
+    let pendingPayment;
+    const payee = randomUUID();
     const imports = new Map();
     const friend = { username: "verified_friend", display_name: "Verified Friend", finora_id: "FN-VERIFIED-FRIEND", avatar_url: null };
     const inviteCode = "61b88936-5449-49ae-9a9a-79e68cb55e97";
@@ -80,6 +82,17 @@ const token = data => Buffer.from(JSON.stringify(data)).toString("base64url");
         switch (url.pathname.split("/").at(-1)) {
           case "list_finora_connections":
             return respond({ friends: account.id === "fixture-0" ? [{ id: "a2057ca0-ab92-4a43-b91a-1a98a72a1095", person: friend }] : [], requests: [] });
+          case "finora_shared_balances":
+            assert.equal(body.group_key, null);
+            return respond([{ id: payee, name: "Verified Friend", amount: -45000, self: false, payable: true }]);
+          case "finora_settlement_history":
+            return respond(pendingPayment ? [pendingPayment] : []);
+          case "create_finora_settlement":
+            assert.deepEqual({ ...body, operation: undefined }, { recipient: payee, payment_amount: 10000, group_key: null, operation: undefined });
+            assert.match(body.operation,/^[a-f0-9]{64}$/);
+            pendingPayment = { id: randomUUID(), sender: "First account", recipient: "Verified Friend", amount: 10000,
+              status: "pending", created_at: "2026-12-27T12:00:00Z", resolved_at: null, self_sent: true, self_received: false };
+            return respond(pendingPayment.id);
           case "list_finora_shared_expenses":
             return respond([]);
           case "finora_shared_expense_publication":
@@ -207,6 +220,15 @@ const token = data => Buffer.from(JSON.stringify(data)).toString("base64url");
     await button("Notify friends").click();
     await text("Paid by First account · equal split").waitFor();
     await button("Close dialog").click();
+    await button("Close dialog").click();
+    await navigate("Expenses");
+    await button("Outside groups").click();
+    await button("View shared balances and payments").click();
+    await button("Record payment to Verified Friend").click();
+    await field("Payment amount (₹)").fill("100");
+    await button("Record pending payment").click();
+    await button("Cancel pending payment").waitFor();
+    await text("You owe ₹450.00 · You are owed ₹0.00").waitFor();
     const writes = () => sent.filter(entry => entry.path === "/rest/v1/rpc/create_finora_group");
     await navigate("Groups");
     await button("Open Local group").waitFor();

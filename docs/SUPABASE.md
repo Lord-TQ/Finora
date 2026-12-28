@@ -85,13 +85,21 @@ Open a personal expense and choose **Notify friends**. Select participants and t
 
 Recipient notices appear in the existing Notifications panel after fetching from the server. A saved expense creates in-app notification metadata in the same database transaction. This phase has no push delivery or delivery receipts. Participants can acknowledge a revision without recording a payment. The app uses the existing largest-remainder calculator. The server independently checks scope, payer, distinct participants, every paise amount, the sum, and the deterministic equal split. Exact amounts and totals derived from percentage, weighted or itemized splits are shared as the final allocation.
 
-Shared expense revisions reject stale edits. The open form retains the draft if a save fails. Reopen the latest shared expense to compare its details before reapplying a conflicting edit. Shared expenses and notifications use bounded reads. Aggregate shared balances and payment recording are subsequent milestones.
+Shared expense revisions reject stale edits. The open form retains the draft if a save fails. Reopen the latest shared expense to compare its details before reapplying a conflicting edit. Shared expenses and notifications use bounded reads. Only recipient-confirmed transfers affect shared balances.
 
 ## Realtime shared expense refresh
 
 Apply `202612270005_collaboration_signals.sql` and verify `collaboration_signals` appears in the `supabase_realtime` publication. Each verified account can read its own signal row. The row contains the account ID and a change counter. Expense events update the counter for people who may need to refresh, including removed expense participants. A membership status change signals the affected account. Each screen reloads from its existing authorized RPC. It never reads amounts or permissions from the channel payload.
 
 The screen unsubscribes on unmount or account change and refreshes after joining a channel, on app resume, when the browser comes back online, and periodically while open. Hosted Realtime delivery can be checked by observing an updated split and a removed member’s view across two test accounts.
+
+## Shared balances and confirmed payments
+
+Apply `202612270006_settlements.sql`. Group and trip balances sum each payer’s credit, participant charges, and confirmed transfers. Outside groups, credits and charges are netted within each pair. All amounts are integer paise. Group suggestions reuse Finora’s greedy settlement calculation and preserve net balances. The shared balances also expose expense contributions and separate payment history.
+
+Recording a partial or full payment creates a pending record. It does not change balances until the recipient confirms receipt. The sender can cancel a pending record. Confirmation and cancellation are transactional and repeatable. Already confirmed transfers stay in the ledger, including after expense revisions. An upload retry uses the same operation key, and each pair has at most one pending payment in the same scope. The server checks outstanding balances again at confirmation. When a balance changes, the sender can cancel the pending record before recording the revised payment.
+
+Membership changes require a zero outstanding balance and no pending payment for that member. Former members can view transfers involving their own account under **My payments from past groups**. That view does not grant access to group details. Expenses involving former members are retained and cannot be edited or cancelled. Profile deletion retains the accounting IDs and displays former accounts without contact information. The database serializes outside-group ledger mutations when they compete with confirmation. Group mutations use the existing group lock.
 
 ## Repeat the checks
 
@@ -106,6 +114,7 @@ node supabase/tests/friends_concurrency.cjs
 psql "<local database URL>" -X -v ON_ERROR_STOP=1 -f supabase/tests/shared_expenses.sql
 node supabase/tests/shared_expense_concurrency.cjs
 psql "<local database URL>" -X -v ON_ERROR_STOP=1 -f supabase/tests/collaboration_signals.sql
+psql "<local database URL>" -X -v ON_ERROR_STOP=1 -f supabase/tests/settlements.sql
 ```
 
 Use a disposable database with all migrations applied and an administrator connection for fixture setup. The SQL files roll back their fixtures. The concurrency script uses two simultaneous database connections and cleans up its test accounts. The tests cover owner-only profiles, anonymous restrictions, three social identities, discovery, request transitions, duplicate and self-request prevention, pair concurrency, and invitation expiry and use limits. The Node suite also checks invitation URLs, per-account RPC authorization, public profile response shape, and Realtime subscription cleanup.
