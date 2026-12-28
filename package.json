@@ -40,11 +40,13 @@
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-native": "0.86.3",
+    "react-native-get-random-values": "^2.0.0",
     "react-native-safe-area-context": "~5.7.0",
     "react-native-svg": "15.15.4",
     "react-native-url-polyfill": "^4.0.0",
     "react-native-web": "^0.21.0",
     "tsx": "^4.20.6",
+    "tweetnacl": "^1.0.3",
     "zod": "^4.6.1"
   },
   "devDependencies": {
