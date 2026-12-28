@@ -74,7 +74,7 @@ The import preview projects local metadata and lets the user explicitly choose F
 
 ## Shared expense publishing
 
-The existing expense details can publish a reviewed set of fields to selected friends. Collaborative group and trip expenses use the same separate Supabase model and integer-paise split engine. Shared notices remain in-app and acknowledgements record a review. The local ledger and its analytics keep their existing storage and calculation path.
+The existing expense details can publish a reviewed set of fields to selected friends. Collaborative group and trip expenses use the same separate Supabase model and integer-paise split engine. Shared notices remain in-app and acknowledgements record a review. Account-scoped Realtime signals invalidate currently open shared expense and notification views. The local ledger and its analytics keep their existing storage and calculation path.
 
 ## Production roadmap
 

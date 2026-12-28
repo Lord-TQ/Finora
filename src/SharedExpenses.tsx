@@ -10,6 +10,7 @@ import { createFriendsService } from "./supabase/friends";
 import { createSharedExpenses, expenseOperation, SharedExpense, SharedExpenseDetail } from "./supabase/sharedExpenses";
 import { ExpenseSeed, SharedExpenseForm, SpendPerson } from "./SharedExpenseForm";
 import { groupError, useGroupAction } from "./useGroupData";
+import { subscribeToSharedChanges } from "./supabase/sharedRealtime";
 
 type Props = { group?: string; source?: ExpenseSeed & { localId: string }; inbox?: boolean; close?: () => void };
 
@@ -54,6 +55,39 @@ function ExpenseWorkspace({ client, session, group, source, inbox, close }: Prop
   const [attempt, setAttempt] = useState(0);
   const action = useGroupAction();
   const localId = source?.localId;
+  const selectedId = selected?.id;
+
+  useEffect(() => {
+    let pending: ReturnType<typeof setTimeout> | undefined;
+    const schedule = () => {
+      if (pending) clearTimeout(pending);
+      pending = setTimeout(() => setAttempt(value => value + 1), 180);
+    };
+    const unsubscribe = subscribeToSharedChanges(client, account, schedule);
+    const resume = AppState.addEventListener("change", state => { if (state === "active") schedule(); });
+    const fallback = setInterval(schedule, 30_000);
+    if (Platform.OS === "web") window.addEventListener("online", schedule);
+    return () => {
+      unsubscribe();
+      resume.remove();
+      clearInterval(fallback);
+      if (pending) clearTimeout(pending);
+      if (Platform.OS === "web") window.removeEventListener("online", schedule);
+    };
+  }, [client, account]);
+
+  useEffect(() => {
+    if (!selectedId || localId) return;
+    let active = true;
+    void service.get(selectedId).then(data => {
+      if (active) setSelected(current => current?.id === selectedId ? data : current);
+    }).catch(reason => {
+      if (!active) return;
+      setSelected(current => current?.id === selectedId ? undefined : current);
+      setError(groupError(reason));
+    });
+    return () => { active = false; };
+  }, [service, localId, selectedId, attempt]);
 
   useEffect(() => {
     let alive = true;
