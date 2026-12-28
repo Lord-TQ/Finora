@@ -32,6 +32,9 @@ const token = data => Buffer.from(JSON.stringify(data)).toString("base64url");
     let published;
     let pendingPayment;
     const payee = randomUUID();
+    const incomingRequest = { id: randomUUID(), self_requested: false, requester: "Verified Friend", recipient: "First account",
+      amount: 15000, reason: "Dinner share", currency: "INR", state: "pending", upi: null,
+      expires_at: "2030-01-01T00:00:00Z", created_at: "2026-12-27T12:00:00Z" };
     const imports = new Map();
     const friend = { username: "verified_friend", display_name: "Verified Friend", finora_id: "FN-VERIFIED-FRIEND", avatar_url: null };
     const inviteCode = "61b88936-5449-49ae-9a9a-79e68cb55e97";
@@ -82,6 +85,12 @@ const token = data => Buffer.from(JSON.stringify(data)).toString("base64url");
         switch (url.pathname.split("/").at(-1)) {
           case "list_finora_connections":
             return respond({ friends: account.id === "fixture-0" ? [{ id: "a2057ca0-ab92-4a43-b91a-1a98a72a1095", person: friend }] : [], requests: [] });
+          case "finora_payment_requests":
+            return respond(account.id === "fixture-0" && !body.group_key ? [incomingRequest] : []);
+          case "respond_finora_payment_request":
+            assert.deepEqual(body, { request_key: incomingRequest.id, action: "accepted" });
+            Object.assign(incomingRequest, { state: "accepted", upi: "payee@bank" });
+            return respond(null);
           case "finora_shared_balances":
             assert.equal(body.group_key, null);
             return respond([{ id: payee, name: "Verified Friend", amount: -45000, self: false, payable: true }]);
@@ -229,6 +238,11 @@ const token = data => Buffer.from(JSON.stringify(data)).toString("base64url");
     await button("Record pending payment").click();
     await button("Cancel pending payment").waitFor();
     await text("You owe ₹450.00 · You are owed ₹0.00").waitFor();
+    await button("View request from Verified Friend").click();
+    await button("Accept payment request").click();
+    await field("Verified recipient UPI ID").waitFor();
+    assert.equal(await button("Open UPI app").isDisabled(), true);
+    await button("Close dialog").click();
     const writes = () => sent.filter(entry => entry.path === "/rest/v1/rpc/create_finora_group");
     await navigate("Groups");
     await button("Open Local group").waitFor();

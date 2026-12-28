@@ -4,6 +4,7 @@ import { z } from "zod";
 import { money, parseMoney, simplifyDebts } from "./domain";
 import { Button, Card, Field, Row, SectionTitle, Sheet, T } from "./ui";
 import { expenseOperation } from "./supabase/sharedExpenses";
+import { PaymentRequests } from "./PaymentRequests";
 import { groupError, useGroupAction } from "./useGroupData";
 
 const balance = z.object({ id: z.uuid(), name: z.string(), amount: z.int(), self: z.boolean(), payable: z.boolean() });
@@ -49,6 +50,7 @@ export function SharedBalances({ client, token, group, refreshTick, changed }: {
   const owe = group ? Math.max(0,-(own?.amount ?? 0)) : balances.reduce((sum,row) => sum+Math.max(0,-row.amount),0);
   const offers = group ? creditors.filter(() => owe>0).map(payee => ({ payee, limit: Math.min(owe,payee.amount) })) :
     balances.filter(row => row.amount<0 && row.payable).map(payee => ({ payee, limit: -payee.amount }));
+  const requestTargets = balances.filter(row => row.payable && !row.self && (group ? row.amount<0 && owed>0 : row.amount>0)).map(row => ({id:row.id,name:row.name,limit:group ? Math.min(owed,-row.amount) : row.amount}));
   const suggested = group && data ? simplifyDebts(Object.fromEntries(balances.map(row => [row.id,row.amount]))) : [];
   const name = (id: string) => balances.find(row => row.id===id)?.name ?? "Former account";
   const paymentRow = (row: Transfer, historical = false) => <Row key={row.id} style={{ flexWrap: "wrap" }}>
@@ -96,6 +98,7 @@ export function SharedBalances({ client, token, group, refreshTick, changed }: {
         onPress={() => void action.run(() => rpc("finora_balance_breakdown",{person:breakdown.row.id,group_key:group ?? null,before_key:breakdown.lines.at(-1)?.id}), lines =>
           setBreakdown({...breakdown,lines:[...breakdown.lines,...z.array(breakdownLine).parse(lines)]}))} />}
     </Sheet>}
+    <PaymentRequests client={client} token={token} group={group} recipients={requestTargets} refreshTick={refreshTick} changed={changed} />
     {draft && <Sheet title={`Record payment to ${draft.payee.name}`} onClose={() => { if (!action.busy) setDraft(undefined); }}>
       <T>Record money you already transferred. The balance updates after the recipient confirms receipt.</T>
       <Field label="Payment amount (₹)" value={amount} onChangeText={setAmount} numeric />

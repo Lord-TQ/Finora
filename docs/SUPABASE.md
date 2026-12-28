@@ -101,6 +101,12 @@ Recording a partial or full payment creates a pending record. It does not change
 
 Membership changes require a zero outstanding balance and no pending payment for that member. Former members can view transfers involving their own account under **My payments from past groups**. That view does not grant access to group details. Expenses involving former members are retained and cannot be edited or cancelled. Profile deletion retains the accounting IDs and displays former accounts without contact information. The database serializes outside-group ledger mutations when they compete with confirmation. Group mutations use the existing group lock.
 
+## Payment requests and the UPI handoff
+
+Apply `202612270007_payment_requests.sql`. Users can request part or all of an outstanding shared balance. Requests and their audit events are RPC-only and visible to their two parties. The recipient can decline or accept. Unreported requests expire after seven days. After acceptance, a payer can report money sent. The request becomes payable against the ledger only when the payee confirms receipt. Disputed reports remain pending. Confirmed transfers are recorded once in the shared settlement history.
+
+A verified Finora user may enter a UPI ID for an individual request. The payer must verify that address directly with the recipient and enter it before launching the UPI handler. Finora does not verify bank ownership, collect a PIN, or call a payment gateway. The app opens the platform’s UPI handler when available and displays the verified address and amount for a manual handoff otherwise. Finora records an initiation attempt separately from a payer report and recipient confirmation. No handoff callback is treated as proof of payment.
+
 ## Repeat the checks
 
 `npm test` includes account lifecycle and outbound request assertions using the real Supabase SDK with a mock HTTP transport. To run the separate SQL test against a disposable local Supabase project, use the database URL shown by `supabase status`:
@@ -115,6 +121,7 @@ psql "<local database URL>" -X -v ON_ERROR_STOP=1 -f supabase/tests/shared_expen
 node supabase/tests/shared_expense_concurrency.cjs
 psql "<local database URL>" -X -v ON_ERROR_STOP=1 -f supabase/tests/collaboration_signals.sql
 psql "<local database URL>" -X -v ON_ERROR_STOP=1 -f supabase/tests/settlements.sql
+psql "<local database URL>" -X -v ON_ERROR_STOP=1 -f supabase/tests/payment_requests.sql
 ```
 
 Use a disposable database with all migrations applied and an administrator connection for fixture setup. The SQL files roll back their fixtures. The concurrency script uses two simultaneous database connections and cleans up its test accounts. The tests cover owner-only profiles, anonymous restrictions, three social identities, discovery, request transitions, duplicate and self-request prevention, pair concurrency, and invitation expiry and use limits. The Node suite also checks invitation URLs, per-account RPC authorization, public profile response shape, and Realtime subscription cleanup.
