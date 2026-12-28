@@ -92,12 +92,28 @@ android {
         applicationId 'app.finora.finance'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 8
-        versionName "2.3.1"
+        versionCode 9
+        versionName "2.4.0"
 
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
     }
+    def productionSigning = System.getenv('FINORA_ANDROID_PRODUCTION') == '1'
+    def uploadStore = System.getenv('FINORA_ANDROID_UPLOAD_STORE')
+    def uploadStorePassword = System.getenv('FINORA_ANDROID_UPLOAD_STORE_PASSWORD')
+    def uploadAlias = System.getenv('FINORA_ANDROID_UPLOAD_ALIAS')
+    def uploadKeyPassword = System.getenv('FINORA_ANDROID_UPLOAD_KEY_PASSWORD')
+    if (productionSigning && (!uploadStore || !uploadStorePassword || !uploadAlias || !uploadKeyPassword || !file(uploadStore).isFile())) {
+        throw new GradleException('Finora production signing requires the existing release keystore and signing environment variables.')
+    }
     signingConfigs {
+        if (productionSigning) {
+            production {
+                storeFile file(uploadStore)
+                storePassword uploadStorePassword
+                keyAlias uploadAlias
+                keyPassword uploadKeyPassword
+            }
+        }
         debug {
             storeFile file('debug.keystore')
             storePassword 'android'
@@ -110,9 +126,7 @@ android {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            signingConfig productionSigning ? signingConfigs.production : signingConfigs.debug
             def enableShrinkResources = findProperty('android.enableShrinkResourcesInReleaseBuilds') ?: 'false'
             shrinkResources enableShrinkResources.toBoolean()
             minifyEnabled enableMinifyInReleaseBuilds

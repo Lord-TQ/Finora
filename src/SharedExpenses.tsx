@@ -69,13 +69,25 @@ function ExpenseWorkspace({ client, session, group, source, inbox, close }: Prop
     const unsubscribe = subscribeToSharedChanges(client, account, schedule);
     const resume = AppState.addEventListener("change", state => { if (state === "active") schedule(); });
     const fallback = setInterval(schedule, 30_000);
-    if (Platform.OS === "web") window.addEventListener("online", schedule);
+    const offline = () => {
+      setRows(null);
+      setSelected(undefined);
+      setNotifications([]);
+      schedule();
+    };
+    if (Platform.OS === "web") {
+      window.addEventListener("online", schedule);
+      window.addEventListener("offline", offline);
+    }
     return () => {
       unsubscribe();
       resume.remove();
       clearInterval(fallback);
       if (pending) clearTimeout(pending);
-      if (Platform.OS === "web") window.removeEventListener("online", schedule);
+      if (Platform.OS === "web") {
+        window.removeEventListener("online", schedule);
+        window.removeEventListener("offline", offline);
+      }
     };
   }, [client, account]);
 
@@ -97,6 +109,7 @@ function ExpenseWorkspace({ client, session, group, source, inbox, close }: Prop
     setError("");
     async function load() {
       try {
+        if (Platform.OS === "web" && !navigator.onLine) throw new Error("Reconnect to load shared expenses.");
         if (localId) {
           const operation = expenseOperation(localId);
           const published = await service.publication(operation);

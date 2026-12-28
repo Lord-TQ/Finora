@@ -68,7 +68,7 @@ export function useDailyNotifications(expenses: Expense[]) {
       setHistory(next);
       if (alert) {
         setIncoming({ id: `${date}-${alert.id}`, message: `${alert.title} ${alert.body}` });
-        if (await permission.current) await sendSpendingAlert(alert.title, alert.body);
+        if (await permission.current) await sendSpendingAlert("Finora spending reminder", "Open Finora to review your daily spending.");
       } else if (showReminder && Platform.OS === "web") {
         setIncoming({ id: `${date}-reminder`, message: reminderFor(date) });
       }

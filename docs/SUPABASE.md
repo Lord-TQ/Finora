@@ -131,6 +131,8 @@ psql "<local database URL>" -X -v ON_ERROR_STOP=1 -f supabase/tests/collaboratio
 psql "<local database URL>" -X -v ON_ERROR_STOP=1 -f supabase/tests/settlements.sql
 psql "<local database URL>" -X -v ON_ERROR_STOP=1 -f supabase/tests/payment_requests.sql
 psql "<local database URL>" -X -v ON_ERROR_STOP=1 -f supabase/tests/shared_sync.sql
+psql "<local database URL>" -X -v ON_ERROR_STOP=1 -f supabase/tests/release_audit.sql
+psql "<local database URL>" -X -v ON_ERROR_STOP=1 -f supabase/tests/release_performance.sql
 ```
 
 Use a disposable database with all migrations applied and an administrator connection for fixture setup. The SQL files roll back their fixtures. The concurrency script uses two simultaneous database connections and cleans up its test accounts. The tests cover owner-only profiles, anonymous restrictions, three social identities, discovery, request transitions, duplicate and self-request prevention, pair concurrency, and invitation expiry and use limits. The Node suite also checks invitation URLs, per-account RPC authorization, public profile response shape, and Realtime subscription cleanup.

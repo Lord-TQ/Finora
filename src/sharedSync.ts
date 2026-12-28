@@ -27,7 +27,7 @@ function transport(client:SupabaseClient, token:string) {
     }).setHeader("Authorization","Bearer "+token);
     if(error) {
       if(error.code==="40001" || error.code==="55000") throw new SyncFailure(error.message,"conflict");
-      if(status===0 || status===429 || status===502 || status===503 || status===504 || error.code==="") throw new SyncFailure("Could not reach Finora.","retry");
+      if(status===0 || status===429 || status>=500 || error.code==="") throw new SyncFailure("Could not reach Finora.","retry");
       if(error.code==="42501" || status===401 || status===403) throw new SyncFailure("Your account or membership no longer allows this change.","failed");
       throw new SyncFailure(error.message,"failed");
     }

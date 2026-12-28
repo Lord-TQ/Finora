@@ -1,12 +1,14 @@
-# Finora 2.3.1
+# Finora 2.4.0 development
 
-Finora is a single-device personal finance tracker built with Expo and React Native. The app starts directly into your personal ledger and stores data on the device. No account, network connection, or laptop backend is required.
+The collaborative release candidate is on the feature branch. See the [release and verification guide](docs/RELEASE-2.4.0.md).
 
-Track expenses, friends, shared expense splits, groups and trips, settlements, savings, budgets, and monthly subscriptions. Recurring expenses are brought up to date when the app opens or resumes. Friends and group members are local contacts.
+Finora is a local-first finance tracker built with Expo and React Native. The personal ledger opens directly and works offline. Optional Supabase accounts enable collaboration without a laptop backend.
+
+Track expenses, friends, shared expense splits, groups and trips, settlements, savings, budgets, and monthly subscriptions. Recurring expenses are brought up to date when the app opens or resumes. Device contacts remain private. Verified accounts can add online friends and collaborate in Groups and Trips.
 
 ## Using the Android app
 
-Download the signed APK from [GitHub Releases](https://github.com/Lord-TQ/Finora/releases/tag/v2.3.1) and install it on an ARM64 Android phone. Open the profile to set your optional name and email. Your ledger is saved automatically. Share a full JSON backup from your profile, and restore a backup by pasting its JSON into the restore field. Keep a copy outside the app in case you uninstall it, clear app data, or replace your phone.
+The previous offline Android release is available from [GitHub Releases](https://github.com/Lord-TQ/Finora/releases/tag/v2.3.1) for ARM64 Android phones. Open the profile to set your optional name and email. Your ledger is saved automatically. Share a full JSON backup from your profile, and restore a backup by pasting its JSON into the restore field. Keep a copy outside the app in case you uninstall it, clear app data, or replace your phone.
 
 The legacy Express server is still in the repository for accessing older account data. It is not needed by the device app. Older server-based accounts and shared invitations are not used by the offline edition.
 

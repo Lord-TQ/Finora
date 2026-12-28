@@ -14,6 +14,7 @@ Notifications.setNotificationHandler({
 export async function prepareSystemNotifications(ask: boolean): Promise<boolean> {
   if (Platform.OS === "android") await Notifications.setNotificationChannelAsync(CHANNEL, {
     name: "Finora money reminders", importance: Notifications.AndroidImportance.HIGH,
+    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
   });
   let permission = await Notifications.getPermissionsAsync();
   if (!permission.granted && ask && permission.canAskAgain) permission = await Notifications.requestPermissionsAsync();

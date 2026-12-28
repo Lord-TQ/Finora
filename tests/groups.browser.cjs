@@ -225,6 +225,11 @@ const token = data => Buffer.from(JSON.stringify(data)).toString("base64url");
     assert.equal(published, undefined);
     await button("Notify friends").click();
     await field("Shared title").fill("Dinner");
+    if (desktop) {
+      await field("Shared title").focus();
+      await page.keyboard.press("Tab");
+      assert.ok(await field("Shared total (₹)").evaluate(element => element === document.activeElement));
+    }
     await field("Shared total (₹)").fill("900");
     await button("Verified Friend").click();
     await button("Review sharing").click();
