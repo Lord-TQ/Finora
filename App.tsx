@@ -94,6 +94,7 @@ import { LocalShell } from "./src/LocalShell";
 import { OnlineAccount } from "./src/OnlineAccount";
 import { Friends, launchFriendInvite } from "./src/Friends";
 import { Collaboration, launchGroupInvite } from "./src/Collaboration";
+import { SharedExpenses } from "./src/SharedExpenses";
 import { useDailyNotifications } from "./src/useDailyNotifications";
 import { DAILY_LIMIT } from "./src/spendingNotifications";
 import {
@@ -220,6 +221,7 @@ function Finora({
     [selectedGroup, setSelectedGroup] = useState<string | null>(null),
     [formGroup, setFormGroup] = useState<string | undefined>(),
     [selectedExpense, setSelectedExpense] = useState<Expense | null>(null),
+    [publishing, setPublishing] = useState(false),
     [fundGoal, setFundGoal] = useState<SavingsGoal | null>(null),
     [editBudget, setEditBudget] = useState<Category | null>(null),
     [notifications, setNotifications] = useState(false),
@@ -1538,6 +1540,7 @@ function Finora({
                       <T muted>Outside-group balances and transactions · All time</T>
                       <Button title="Group balances" small variant="secondary" onPress={() => go("Groups")} />
                     </Row>
+                    <SharedExpenses />
                     {outsideSections.map(section => (
                       <Card key={section.label} style={{ gap: 8 }}>
                         <SectionTitle title={section.label} />
@@ -2306,9 +2309,10 @@ function Finora({
       {notifications && (
         <Sheet
           title="A gentle heads-up"
-          subtitle="Up to three daily notifications"
+          subtitle="Spending reminders and shared activity"
           onClose={() => setNotifications(false)}
         >
+          <SharedExpenses inbox />
           {Platform.OS !== "web" && !daily.systemEnabled && (
             <Button title="Enable phone notifications" onPress={() => void daily.enableSystemNotifications()} />
           )}
@@ -2392,7 +2396,9 @@ function Finora({
         </Sheet>
       )}
       {balanceDetail && <BalanceDetails detail={balanceDetail} name={personName} close={() => setBalanceDetail(null)} />}
-      {selectedExpense && (
+      {selectedExpense && publishing && <SharedExpenses source={{ localId: selectedExpense.id, title: selectedExpense.title,
+        category: selectedExpense.category, spent_on: selectedExpense.date, amount: selectedExpense.amount }} close={() => setPublishing(false)} />}
+      {selectedExpense && !publishing && (
         <Sheet
           title={selectedExpense.title}
           subtitle={prettyDate(selectedExpense.date)}
@@ -2406,6 +2412,7 @@ function Finora({
             {state.users.find((u) => u.id === selectedExpense.paidBy)?.name}
           </T>
           {!!selectedExpense.note && <T>{selectedExpense.note}</T>}
+          {selectedExpense.method !== "Settlement" && <Button title="Notify friends" variant="secondary" onPress={() => setPublishing(true)} />}
           <Card style={{ gap: 14 }}>
             <T style={{ fontWeight: "600" }}>{selectedExpense.method === "Settlement" ? "Paid to" : "Everyone’s share"}</T>
             {selectedExpense.splits.map((s) => (

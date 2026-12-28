@@ -3,6 +3,7 @@ import { Platform, Share, View } from "react-native";
 import { Avatar, Button, Card, Chip, Row, SectionTitle, Sheet, T } from "./ui";
 import { GroupDetailsForm } from "./GroupForms";
 import { InvitationQr } from "./InvitationQr";
+import { SharedExpenses } from "./SharedExpenses";
 import { groupInviteUrl } from "./supabase/friendInvitations";
 import type { Person } from "./supabase/friends";
 import type { CollaborativeGroup, CollaborativeMember, GroupsService, MemberAction } from "./supabase/groups";
@@ -128,6 +129,7 @@ export function CollaborativeGroupView({ group, service, friends, back, changed,
           }} />
         </Row>)}
       </Card>
+      <SharedExpenses group={id} />
       {editRevision !== undefined && manager && <GroupDetailsForm kind={kind} existing={group} busy={action.busy} error={action.error}
         close={() => { setEditRevision(undefined); action.clear(); }} save={details => void action.run(() => service.edit(id, editRevision, details), () => {
           setEditRevision(undefined); setNotice(`${kind === "trip" ? "Trip" : "Group"} updated.`); changed();

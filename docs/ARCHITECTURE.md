@@ -72,6 +72,10 @@ The ledger identity `me` and local contacts are meaningful within the device onl
 
 The import preview projects local metadata and lets the user explicitly choose Finora friends to invite. The cloud receives approved group details, those friends’ Finora IDs, and a scoped duplicate-prevention fingerprint. The original local records and their financial data stay in AsyncStorage. Online group state is held in the active account’s screen, with authorized refreshes driven by Realtime and a fallback while the screen is open.
 
+## Shared expense publishing
+
+The existing expense details can publish a reviewed set of fields to selected friends. Collaborative group and trip expenses use the same separate Supabase model and integer-paise split engine. Shared notices remain in-app and acknowledgements record a review. The local ledger and its analytics keep their existing storage and calculation path.
+
 ## Production roadmap
 
 1. **Accounts:** account deletion and potential consent-based Google and Apple sign-in.

@@ -1,6 +1,6 @@
 # Finora Supabase foundation
 
-Settings → Online account is optional. The local dashboard opens and works offline without an account. Online accounts have their own email session, username, display name, and Finora ID. Registration, sign-in, sign-out, email verification, and password reset are supported. Shared financial features are outside this phase.
+Settings → Online account is optional. The local dashboard opens and works offline without an account. Online accounts have their own email session, username, display name, and Finora ID. Registration, sign-in, sign-out, email verification, and password reset are supported. Shared expenses are available through explicit publishing or collaborative groups.
 
 ## Configure a local project
 
@@ -77,6 +77,16 @@ All five tables have RLS. The two Realtime tables are read-only for authenticate
 
 Open its preview on the existing Groups or Trips page. Review the name, type, appearance, and dates. For each local contact, optionally choose the correct verified Finora friend. An unmatched contact stays on the device and can be invited later by link. Explicit confirmation creates the collaborative copy, makes your active verified account the owner, and sends pending invitations to the chosen accounts. A retry of the same import for the same account returns the existing copy. The original record, local contacts, private expenses, splits, and settlements remain in the device ledger. Online groups and trips store membership and context in this phase.
 
+## Shared expenses and in-app notices
+
+Apply `202612270004_expenses.sql` after the group migration. The migration creates shared expenses, participants, paise splits, activity events, per-recipient notification metadata, and account-scoped operation records. RLS is enabled on all six tables. Client roles have no direct table grants. Authenticated RPCs verify the active account and its current friends, group membership, or expense participation. Group details are readable by active members. Outside-group expenses are readable by their author and selected active participants. The author can edit and cancel. Cancellation retains the record and activity history.
+
+Open a personal expense and choose **Notify friends**. Select participants and the payer, set the split, review the details, and confirm. The RPC accepts the approved title, category, date, amount, split method, payer, and individual paise shares. Local notes, payment method, contacts, and the raw personal expense ID remain on the device. A private, account-scoped operation reference prevents duplicate publication. The personal ledger is neither a source for shared balances nor updated when a shared record is edited or cancelled. The same form is available for direct shared expenses inside collaborative Groups and Trips.
+
+Recipient notices appear in the existing Notifications panel after fetching from the server. A saved expense creates in-app notification metadata in the same database transaction. This phase has no push delivery or delivery receipts. Participants can acknowledge a revision without recording a payment. The app uses the existing largest-remainder calculator. The server independently checks scope, payer, distinct participants, every paise amount, the sum, and the deterministic equal split. Exact amounts and totals derived from percentage, weighted or itemized splits are shared as the final allocation.
+
+Shared expense revisions reject stale edits. The open form retains the draft if a save fails. Reopen the latest shared expense to compare its details before reapplying a conflicting edit. Shared expenses and notifications use bounded reads. Aggregate shared balances, payment recording, and delivery through Realtime are subsequent milestones.
+
 ## Repeat the checks
 
 `npm test` includes account lifecycle and outbound request assertions using the real Supabase SDK with a mock HTTP transport. To run the separate SQL test against a disposable local Supabase project, use the database URL shown by `supabase status`:
@@ -87,9 +97,11 @@ psql "<local database URL>" -X -v ON_ERROR_STOP=1 -f supabase/tests/friends_rls.
 psql "<local database URL>" -X -v ON_ERROR_STOP=1 -f supabase/tests/groups_rls.sql
 $env:FINORA_TEST_DATABASE_URL = "<local database URL>"
 node supabase/tests/friends_concurrency.cjs
+psql "<local database URL>" -X -v ON_ERROR_STOP=1 -f supabase/tests/shared_expenses.sql
+node supabase/tests/shared_expense_concurrency.cjs
 ```
 
-Use a disposable database with all three migrations applied and an administrator connection for fixture setup. The SQL files roll back their fixtures. The concurrency script uses two simultaneous database connections and cleans up its test accounts. The tests cover owner-only profiles, anonymous restrictions, three social identities, discovery, request transitions, duplicate and self-request prevention, pair concurrency, and invitation expiry and use limits. The Node suite also checks invitation URLs, per-account RPC authorization, public profile response shape, and Realtime subscription cleanup.
+Use a disposable database with all migrations applied and an administrator connection for fixture setup. The SQL files roll back their fixtures. The concurrency script uses two simultaneous database connections and cleans up its test accounts. The tests cover owner-only profiles, anonymous restrictions, three social identities, discovery, request transitions, duplicate and self-request prevention, pair concurrency, and invitation expiry and use limits. The Node suite also checks invitation URLs, per-account RPC authorization, public profile response shape, and Realtime subscription cleanup.
 
 The group tests cover anonymous, unverified, member, admin, owner, unrelated, and removed identities. They verify invitation acceptance, refusal, expiry and exhaustion, revision checks, trip dates, import deduplication, and server-side denial of financial fields.
 

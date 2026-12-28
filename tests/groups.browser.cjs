@@ -29,6 +29,7 @@ const token = data => Buffer.from(JSON.stringify(data)).toString("base64url");
     page.on("pageerror", error => console.error("Browser error", error));
     const sent = [];
     const groups = [];
+    let published;
     const imports = new Map();
     const friend = { username: "verified_friend", display_name: "Verified Friend", finora_id: "FN-VERIFIED-FRIEND", avatar_url: null };
     const inviteCode = "61b88936-5449-49ae-9a9a-79e68cb55e97";
@@ -79,6 +80,23 @@ const token = data => Buffer.from(JSON.stringify(data)).toString("base64url");
         switch (url.pathname.split("/").at(-1)) {
           case "list_finora_connections":
             return respond({ friends: account.id === "fixture-0" ? [{ id: "a2057ca0-ab92-4a43-b91a-1a98a72a1095", person: friend }] : [], requests: [] });
+          case "list_finora_shared_expenses":
+            return respond([]);
+          case "finora_shared_expense_publication":
+            return respond(published?.id ?? null);
+          case "save_finora_shared_expense": {
+            assert.equal(published, undefined);
+            assert.deepEqual(body.details, { title: "Dinner", amount: 90000, category: "Food & drinks", spent_on: body.details.spent_on, split_method: "equal" });
+            assert.deepEqual(body.shares.map(row => row.amount), [45000, 45000]);
+            const ids = body.shares.map(row => row.finora_id);
+            published = { ...body.details, id: randomUUID(), revision: 1, editable: true, unread: false, cancelled: false,
+              payer: ids[0], payer_name: "First account", history: [], shares: body.shares.map((row, i) => ({ ...row,
+                participant_id: randomUUID(), name: i ? "Verified Friend" : "First account", self: i === 0, acknowledged: false })) };
+            return respond(published.id);
+          }
+          case "get_finora_shared_expense":
+            assert.equal(body.expense_key, published.id);
+            return respond(published);
           case "list_finora_groups": {
             if (account.id === "fixture-0" && pauseAlice) await new Promise(resolve => { aliceFetch = resolve; });
             return respond({ groups: groups.filter(group => group.access.has(account.id)).map(group => ({ ...group.row, role: group.access.get(account.id) })), invitations: [] });
@@ -173,6 +191,22 @@ const token = data => Buffer.from(JSON.stringify(data)).toString("base64url");
       if (await close.isVisible()) await close.click();
       await button(label).first().click();
     };
+    await navigate("Overview");
+    await button("View expense PRIVATE_LEDGER_SENTINEL").first().click();
+    assert.equal(published, undefined);
+    await button("Notify friends").click();
+    await field("Shared title").fill("Dinner");
+    await field("Shared total (₹)").fill("900");
+    await button("Verified Friend").click();
+    await button("Review sharing").click();
+    await text("Review what you’ll share").waitFor();
+    assert.equal(published, undefined);
+    await button("Confirm and share").click();
+    await text("Shared expense saved.").waitFor();
+    await button("Close dialog").click();
+    await button("Notify friends").click();
+    await text("Paid by First account · equal split").waitFor();
+    await button("Close dialog").click();
     const writes = () => sent.filter(entry => entry.path === "/rest/v1/rpc/create_finora_group");
     await navigate("Groups");
     await button("Open Local group").waitFor();
