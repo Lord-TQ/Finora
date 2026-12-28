@@ -11,6 +11,7 @@ import { createSharedExpenses, expenseOperation, SharedExpense, SharedExpenseDet
 import { ExpenseSeed, SharedExpenseForm, SpendPerson } from "./SharedExpenseForm";
 import { groupError, useGroupAction } from "./useGroupData";
 import { SharedBalances } from "./SharedBalances";
+import { saveSharedRefresh,submitSharedMutation } from "./sharedSync";
 import { subscribeToSharedChanges } from "./supabase/sharedRealtime";
 
 type Props = { group?: string; source?: ExpenseSeed & { localId: string }; inbox?: boolean; close?: () => void };
@@ -44,7 +45,8 @@ function OnlineExpenses({ client, ...props }: Props & { client: SupabaseClient }
 function ExpenseWorkspace({ client, session, group, source, inbox, close }: Props & { client: SupabaseClient; session: Session }) {
   const token = session.access_token;
   const account = session.user.id;
-  const service = useMemo(() => createSharedExpenses(client, token), [client, token]);
+  const service = useMemo(() => createSharedExpenses(client, token, (command,params,id)=>
+    submitSharedMutation(client,account,token,command,params,id)), [client,account,token]);
   const [rows, setRows] = useState<SharedExpense[] | null>(null);
   const [notifications, setNotifications] = useState<{ expense_id: string; revision: number }[]>([]);
   const [selected, setSelected] = useState<SharedExpenseDetail>();
@@ -100,7 +102,7 @@ function ExpenseWorkspace({ client, session, group, source, inbox, close }: Prop
           const published = await service.publication(operation);
           const current = published ? await service.get(published) : undefined;
           if (!alive) return;
-          if (current) setSelected(current);
+          if (current) { setSelected(current); setEditor(previous=>previous?.existing ? previous : undefined); }
           else setEditor(previous => previous ?? { operation });
         } else if (inbox) {
           const data = await service.notifications();
@@ -109,11 +111,12 @@ function ExpenseWorkspace({ client, session, group, source, inbox, close }: Prop
           const data = await service.list(group);
           if (alive) setRows(data);
         }
+        if(alive) void saveSharedRefresh(account).catch(()=>{});
       } catch (reason) { if (alive) { setRows(null); setNotifications([]); setSelected(undefined); setError(groupError(reason)); } }
     }
     void load();
     return () => { alive = false; };
-  }, [service, group, localId, inbox, attempt]);
+  }, [service, account, group, localId, inbox, attempt]);
 
   useEffect(() => {
     if (!editor) return;
@@ -184,7 +187,7 @@ function ExpenseWorkspace({ client, session, group, source, inbox, close }: Prop
   return <>
     {!source && <Card style={{ gap: 12 }}>
       <SectionTitle title={inbox ? "Shared expense notifications" : "Shared expenses"} />
-      {!inbox && <SharedBalances client={client} token={token} group={group} refreshTick={attempt} changed={refresh} />}
+      {!inbox && <SharedBalances client={client} account={account} token={token} group={group} refreshTick={attempt} changed={refresh} />}
       <Row style={{ flexWrap: "wrap" }}>
         <Button title="Refresh shared expenses" small variant="secondary" onPress={refresh} />
         {group && <Button title="Add shared expense" small onPress={() => { action.clear(); setEditor({ operation: expenseOperation() }); }} />}

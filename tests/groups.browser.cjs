@@ -47,7 +47,7 @@ const token = data => Buffer.from(JSON.stringify(data)).toString("base64url");
     await page.route(/\/(auth|rest)\/v1\//, async route => {
       const request = route.request();
       const url = new URL(request.url());
-      const body = request.postDataJSON() ?? {};
+      let body = request.postDataJSON() ?? {};
       const key = (request.headers().authorization ?? "").replace(/^Bearer /i, "");
       const account = sessions.get(key);
       sent.push({ path: url.pathname, body });
@@ -82,7 +82,14 @@ const token = data => Buffer.from(JSON.stringify(data)).toString("base64url");
       }
       if (url.pathname.startsWith("/rest/v1/rpc/")) {
         assert.ok(account);
-        switch (url.pathname.split("/").at(-1)) {
+        let command = url.pathname.split("/").at(-1);
+        if(command==="apply_finora_shared_operation") {
+          command=body.command;
+          const operation=body.operation_id;
+          body={...body.payload};
+          if(command==="create_finora_settlement") body.operation=operation;
+        }
+        switch (command) {
           case "list_finora_connections":
             return respond({ friends: account.id === "fixture-0" ? [{ id: "a2057ca0-ab92-4a43-b91a-1a98a72a1095", person: friend }] : [], requests: [] });
           case "finora_payment_requests":
@@ -223,9 +230,19 @@ const token = data => Buffer.from(JSON.stringify(data)).toString("base64url");
     await button("Review sharing").click();
     await text("Review what you’ll share").waitFor();
     assert.equal(published, undefined);
+    await page.context().setOffline(true);
     await button("Confirm and share").click();
-    await text("Shared expense saved.").waitFor();
-    await button("Close dialog").click();
+    await text("Saved on this device. Finora will retry when connected.").waitFor();
+    assert.equal(published,undefined);
+    await page.context().setOffline(false);
+    await page.reload();
+    await button("Open settings").click();
+    await button("Review change").click();
+    await button("Retry sync").click();
+    await text("No queued changes.").waitFor();
+    assert.ok(published);
+    await navigate("Overview");
+    await button("View expense PRIVATE_LEDGER_SENTINEL").first().click();
     await button("Notify friends").click();
     await text("Paid by First account · equal split").waitFor();
     await button("Close dialog").click();

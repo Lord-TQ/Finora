@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { z } from "zod";
+import type { SharedCommand } from "../sharedQueue";
 import { allocate, categories, exactSplit, itemizedSplit, parseMoney, uid, validDate } from "../domain";
 
 const methods = z.enum(["equal", "exact", "percentage", "shares", "itemized"]);
@@ -55,7 +56,8 @@ export function sharedSplit(total: number, ids: string[], method: SplitMethod, i
   return exactSplit(total, shares).map(row => ({ finora_id: row.userId, amount: row.amount }));
 }
 
-export function createSharedExpenses(client: SupabaseClient, token: string) {
+export function createSharedExpenses(client: SupabaseClient, token: string,
+  mutation?: (command:SharedCommand, params:Record<string,unknown>, id?:string)=>Promise<unknown>) {
   async function rpc(name: string, params?: Record<string, unknown>) {
     const { data, error } = await client.rpc(name, params).setHeader("Authorization", "Bearer " + token);
     if (error) throw new Error(error.message);
@@ -63,11 +65,13 @@ export function createSharedExpenses(client: SupabaseClient, token: string) {
   }
   return {
     async save(input: { operation: string; details: SharedDetails; shares: Share[]; payer: string; group?: string; existing?: SharedExpense }) {
-      return z.uuid().parse(await rpc("save_finora_shared_expense", {
-        operation_key: input.operation, details: details.parse(input.details),
+      const payload = {
+        details: details.parse(input.details),
         shares: input.shares.map(({ finora_id, amount }) => ({ finora_id, amount })), payer_code: input.payer,
         group_key: input.group ?? null, expense_key: input.existing?.id ?? null, expected_revision: input.existing?.revision ?? null,
-      }));
+      };
+      return z.uuid().parse(mutation ? await mutation("save_finora_shared_expense",payload,input.operation) :
+        await rpc("save_finora_shared_expense",{operation_key:input.operation,...payload}));
     },
     async publication(operation: string) {
       return z.uuid().nullable().parse(await rpc("finora_shared_expense_publication", { operation_key: operation }));
@@ -82,7 +86,9 @@ export function createSharedExpenses(client: SupabaseClient, token: string) {
       return z.array(z.object({ expense_id: z.uuid(), revision: z.int() })).parse(await rpc("finora_shared_expense_notifications"));
     },
     async respond(expense: SharedExpense, action: "acknowledge" | "cancel" | "read") {
-      await rpc("respond_finora_shared_expense", { expense_key: expense.id, expected_revision: expense.revision, action });
+      const payload={ expense_key:expense.id,expected_revision:expense.revision,action };
+      if(mutation) await mutation("respond_finora_shared_expense",payload);
+      else await rpc("respond_finora_shared_expense",payload);
     },
   };
 }

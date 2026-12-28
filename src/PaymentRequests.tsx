@@ -6,6 +6,7 @@ import { money,parseMoney } from "./domain";
 import { Button,Card,Field,Row,SectionTitle,Sheet,T } from "./ui";
 import { expenseOperation } from "./supabase/sharedExpenses";
 import { groupError,useGroupAction } from "./useGroupData";
+import { submitSharedMutation } from "./sharedSync";
 import { normalizeUpiAddress,upiPaymentUrl } from "./upi";
 
 const request = z.object({ id:z.uuid(),self_requested:z.boolean(),requester:z.string(),recipient:z.string(),amount:z.int().positive(),
@@ -19,8 +20,8 @@ const labels = {
   disputed:"Receipt disputed", expired:"Expired",
 };
 
-export function PaymentRequests({ client,token,group,recipients,refreshTick,changed }: {
-  client:SupabaseClient; token:string; group?:string; recipients:Recipient[]; refreshTick:number; changed:()=>void;
+export function PaymentRequests({ client,account,token,group,recipients,refreshTick,changed }: {
+  client:SupabaseClient; account:string; token:string; group?:string; recipients:Recipient[]; refreshTick:number; changed:()=>void;
 }) {
   const [rows,setRows]=useState<Payment[]>();
   const [error,setError]=useState("");
@@ -46,7 +47,7 @@ export function PaymentRequests({ client,token,group,recipients,refreshTick,chan
   },[client,token,group,refreshTick]);
   const selected=rows?.find(row=>row.id===selectedId);
   function respond(row:Payment,next:string) {
-    void action.run(()=>rpc("respond_finora_payment_request",{request_key:row.id,action:next}),()=>{setConfirmation(undefined);changed();});
+    void action.run(()=>submitSharedMutation(client,account,token,"respond_finora_payment_request",{request_key:row.id,action:next}),()=>{setConfirmation(undefined);changed();});
   }
   return <Card style={{gap:10}}>
     <SectionTitle title="Payment requests" />
@@ -74,8 +75,8 @@ export function PaymentRequests({ client,token,group,recipients,refreshTick,chan
       <Button title="Send payment request" disabled={action.busy} onPress={()=>void action.run(async()=>{
         const paise=parseMoney(amount);
         if(paise>compose.recipient.limit || !reason.trim() || reason.trim().length>160) throw new Error("Enter a valid amount and a reason of up to 160 characters.");
-        return rpc("create_finora_payment_request",{operation:compose.operation,debtor:compose.recipient.id,requested_amount:paise,
-          request_reason:reason.trim(),group_key:group ?? null,payee_upi:upi.trim()?normalizeUpiAddress(upi):null});
+        return submitSharedMutation(client,account,token,"create_finora_payment_request",{debtor:compose.recipient.id,requested_amount:paise,
+          request_reason:reason.trim(),group_key:group ?? null,payee_upi:upi.trim()?normalizeUpiAddress(upi):null},compose.operation);
       },()=>{setCompose(undefined);changed();})} />
     </Sheet>}
     {selected && <Sheet title="Payment request" onClose={()=>{if(!action.busy)setSelectedId("");}}>

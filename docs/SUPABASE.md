@@ -107,6 +107,14 @@ Apply `202612270007_payment_requests.sql`. Users can request part or all of an o
 
 A verified Finora user may enter a UPI ID for an individual request. The payer must verify that address directly with the recipient and enter it before launching the UPI handler. Finora does not verify bank ownership, collect a PIN, or call a payment gateway. The app opens the platform’s UPI handler when available and displays the verified address and amount for a manual handoff otherwise. Finora records an initiation attempt separately from a payer report and recipient confirmation. No handoff callback is treated as proof of payment.
 
+## Foreground shared sync
+
+Apply `202612270008_shared_sync.sql`. Approved expense mutations, settlement changes, and payment request actions are written to a separate account-scoped queue before submission. The queue stores only the approved command, its stable operation ID, account, scope and revision fields, and retry metadata. PostgreSQL records a receipt in the same transaction. Replay uses the initiating account, preserves ordering within that account, and checks live permissions. Opening a UPI app always requires connectivity and is never replayed.
+
+The app retries transient failures on foreground launch, resume, reconnect, and on an interval. Retries back off and pause after seven attempts. Permission failures and revision conflicts require review under **Settings → Shared sync**. A saved edit can be compared to the latest authorized server revision before it is explicitly reapplied. Signing out hides queued operations from the next account. The previous account’s refresh cache is cleared. Its pending operations stay on the device for that account to review when it signs in again.
+
+For privacy, the durable cloud cache stores the time of the last authorized refresh. Financial snapshots are only held in the active account’s screen memory. This means cloud expense and balance views require a current connection to authorize access. Confirmed offline drafts can wait on the device, but previously seen group records are not offered as an offline ledger after access might have been revoked. Management and invitation actions still require a live connection. The personal ledger, its offline behavior, and its backup format are unchanged.
+
 ## Repeat the checks
 
 `npm test` includes account lifecycle and outbound request assertions using the real Supabase SDK with a mock HTTP transport. To run the separate SQL test against a disposable local Supabase project, use the database URL shown by `supabase status`:
@@ -122,6 +130,7 @@ node supabase/tests/shared_expense_concurrency.cjs
 psql "<local database URL>" -X -v ON_ERROR_STOP=1 -f supabase/tests/collaboration_signals.sql
 psql "<local database URL>" -X -v ON_ERROR_STOP=1 -f supabase/tests/settlements.sql
 psql "<local database URL>" -X -v ON_ERROR_STOP=1 -f supabase/tests/payment_requests.sql
+psql "<local database URL>" -X -v ON_ERROR_STOP=1 -f supabase/tests/shared_sync.sql
 ```
 
 Use a disposable database with all migrations applied and an administrator connection for fixture setup. The SQL files roll back their fixtures. The concurrency script uses two simultaneous database connections and cleans up its test accounts. The tests cover owner-only profiles, anonymous restrictions, three social identities, discovery, request transitions, duplicate and self-request prevention, pair concurrency, and invitation expiry and use limits. The Node suite also checks invitation URLs, per-account RPC authorization, public profile response shape, and Realtime subscription cleanup.

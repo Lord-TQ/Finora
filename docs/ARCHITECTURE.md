@@ -76,6 +76,10 @@ The import preview projects local metadata and lets the user explicitly choose F
 
 The existing expense details can publish a reviewed set of fields to selected friends. Collaborative group and trip expenses use the same separate Supabase model and integer-paise split engine. Shared notices remain in-app and acknowledgements record a review. Account-scoped Realtime signals invalidate currently open shared expense, balance, and notification views. Shared balances combine charges, payer credits, and recipient-confirmed transfers in integer paise. Historical payments preserve their original parties. A balance-based payment request can hand off a reviewed address to a UPI app. The payer report and recipient confirmation are separate audited actions. The local ledger and its analytics keep their existing storage and calculation path.
 
+## Foreground shared synchronization
+
+Confirmed financial writes enter a separate account-scoped queue. A transactional server receipt deduplicates retries. Conflicts remain on the device for explicit review. Cached refresh metadata is separate from the personal storage key. Shared financial details are fetched only through authorized online reads.
+
 ## Production roadmap
 
 1. **Accounts:** account deletion and potential consent-based Google and Apple sign-in.

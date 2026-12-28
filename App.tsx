@@ -95,6 +95,7 @@ import { OnlineAccount } from "./src/OnlineAccount";
 import { Friends, launchFriendInvite } from "./src/Friends";
 import { Collaboration, launchGroupInvite } from "./src/Collaboration";
 import { SharedExpenses } from "./src/SharedExpenses";
+import { SharedSyncPanel,SharedSyncRunner } from "./src/SharedSyncPanel";
 import { useDailyNotifications } from "./src/useDailyNotifications";
 import { DAILY_LIMIT } from "./src/spendingNotifications";
 import {
@@ -178,6 +179,7 @@ function Logo({ small = false }: { small?: boolean }) {
 export default function App() {
   return (
     <SafeAreaProvider>
+      <SharedSyncRunner />
       <Theme.Provider value={light}>
         <SafeAreaView style={{ flex: 1, backgroundColor: light.bg }}>
           <LocalShell>
@@ -2037,6 +2039,7 @@ function Finora({
             {page === "Friends" && <Friends openAccount={() => go("Settings")} />}
             {page === "Settings" && (
               <>
+                <SharedSyncPanel />
                 <Card style={{ gap: 20 }}>
                   <SectionTitle title="My profile" />
                   <T style={{ fontSize: 20, fontWeight: "600" }}>

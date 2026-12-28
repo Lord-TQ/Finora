@@ -4,6 +4,7 @@ import { z } from "zod";
 import { money, parseMoney, simplifyDebts } from "./domain";
 import { Button, Card, Field, Row, SectionTitle, Sheet, T } from "./ui";
 import { expenseOperation } from "./supabase/sharedExpenses";
+import { submitSharedMutation } from "./sharedSync";
 import { PaymentRequests } from "./PaymentRequests";
 import { groupError, useGroupAction } from "./useGroupData";
 
@@ -14,8 +15,8 @@ type Balance = z.infer<typeof balance>;
 type Transfer = z.infer<typeof transfer>;
 const breakdownLine = z.object({id:z.uuid(),title:z.string(),date:z.string(),delta:z.int()});
 
-export function SharedBalances({ client, token, group, refreshTick, changed }: {
-  client: SupabaseClient; token: string; group?: string; refreshTick: number; changed: () => void;
+export function SharedBalances({ client, account, token, group, refreshTick, changed }: {
+  client: SupabaseClient; account:string; token: string; group?: string; refreshTick: number; changed: () => void;
 }) {
   const [data, setData] = useState<{ balances: Balance[]; history: Transfer[] }>();
   const [past, setPast] = useState<Transfer[]>();
@@ -98,7 +99,7 @@ export function SharedBalances({ client, token, group, refreshTick, changed }: {
         onPress={() => void action.run(() => rpc("finora_balance_breakdown",{person:breakdown.row.id,group_key:group ?? null,before_key:breakdown.lines.at(-1)?.id}), lines =>
           setBreakdown({...breakdown,lines:[...breakdown.lines,...z.array(breakdownLine).parse(lines)]}))} />}
     </Sheet>}
-    <PaymentRequests client={client} token={token} group={group} recipients={requestTargets} refreshTick={refreshTick} changed={changed} />
+    <PaymentRequests client={client} account={account} token={token} group={group} recipients={requestTargets} refreshTick={refreshTick} changed={changed} />
     {draft && <Sheet title={`Record payment to ${draft.payee.name}`} onClose={() => { if (!action.busy) setDraft(undefined); }}>
       <T>Record money you already transferred. The balance updates after the recipient confirms receipt.</T>
       <Field label="Payment amount (₹)" value={amount} onChangeText={setAmount} numeric />
@@ -106,14 +107,14 @@ export function SharedBalances({ client, token, group, refreshTick, changed }: {
       <Button title="Record pending payment" disabled={action.busy} onPress={() => void action.run(async () => {
         const paise=parseMoney(amount);
         if (paise>draft.limit) throw new Error("Enter an amount within the current shared balance.");
-        return rpc("create_finora_settlement",{ operation:draft.operation,recipient:draft.payee.id,payment_amount:paise,group_key:group ?? null });
+        return submitSharedMutation(client,account,token,"create_finora_settlement",{recipient:draft.payee.id,payment_amount:paise,group_key:group ?? null},draft.operation);
       }, () => { setDraft(undefined); changed(); })} />
     </Sheet>}
     {choice && <Sheet title={choice.status==="confirmed" ? "Confirm receipt" : "Cancel pending payment"}
       onClose={() => { if (!action.busy) setChoice(undefined); }}>
       <T>{choice.status==="confirmed" ? "Confirm that you received" : "Cancel the record for"} {money(choice.row.amount,true)} from {choice.row.sender}.</T>
       {!!action.error && <T accessibilityRole="alert">{action.error}</T>}
-      <Button title="Confirm" disabled={action.busy} onPress={() => void action.run(() => rpc("respond_finora_settlement",{
+      <Button title="Confirm" disabled={action.busy} onPress={() => void action.run(() => submitSharedMutation(client,account,token,"respond_finora_settlement",{
         settlement_key:choice.row.id, action:choice.status,
       }), () => { setChoice(undefined); changed(); })} />
     </Sheet>}
