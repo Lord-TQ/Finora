@@ -1,0 +1,19 @@
+const url = Deno.env.get('SUPABASE_URL')!;
+const admin = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+const anon = Deno.env.get('SUPABASE_ANON_KEY')!;
+const headers = (key:string) => ({apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json'});
+Deno.serve(async req=>{
+ const deny=()=>Response.json({error:'Sign-in failed'},{status:401});
+ try {
+  if(req.method!=='POST')return deny();
+  const {handle,password}=await req.json();
+  if(typeof handle!=='string'||!/^[a-z0-9_]{3,24}$/.test(handle)||typeof password!=='string'||!password||password.length>1024)return deny();
+  const lookup=await fetch(url+'/rest/v1/rpc/finora_login_email',{method:'POST',headers:headers(admin),body:JSON.stringify({handle})});
+  if(!lookup.ok)return deny();
+  const email=await lookup.json()||crypto.randomUUID()+'@invalid.invalid';
+  const result=await fetch(url+'/auth/v1/token?grant_type=password',{method:'POST',headers:headers(anon),body:JSON.stringify({email,password})});
+  if(!result.ok)return deny();
+  const {access_token,refresh_token}=await result.json();
+  return Response.json({access_token,refresh_token},{headers:{'Cache-Control':'no-store'}});
+ }catch{return deny()}
+});
