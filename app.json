@@ -2,7 +2,7 @@
   "expo": {
     "name": "Finora",
     "slug": "finora",
-    "version": "2.4.1",
+    "version": "2.5.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -10,7 +10,7 @@
     "ios": { "supportsTablet": true, "bundleIdentifier": "app.finora.finance", "buildNumber": "9" },
     "android": {
       "package": "app.finora.finance",
-      "versionCode": 10,
+      "versionCode": 12,
       "allowBackup": false,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",

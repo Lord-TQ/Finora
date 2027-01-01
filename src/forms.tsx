@@ -1,3 +1,4 @@
+import {OnlineSplit} from "./Private";
 import React, { useState } from "react";
 import { View } from "react-native";
 import { Plus, Trash2, Check, Wallet } from "lucide-react-native";
@@ -131,6 +132,7 @@ export function ExpenseForm({
       subtitle="The little things add up. Keep them in view."
       onClose={onClose}
     >
+      {!group&&<OnlineSplit title={title} value={amount} date={date} done={onClose}/>}
       <Field
         label="What was it for?"
         value={title}

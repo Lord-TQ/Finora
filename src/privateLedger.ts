@@ -38,7 +38,15 @@ const id = z.string().regex(/^[a-f0-9]{128}$/),
   ref = z.string().regex(/^[a-f0-9]{32}$/);
 const title = z.string().trim().min(1).max(100),
   amount = z.number().int().positive().max(1e10);
+const handle = z.string().regex(/^[a-z0-9_]{3,24}$/);
 export const event = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("hello"),
+    to: id,
+    sender: handle,
+    recipient: handle,
+  }),
+  z.object({ kind: z.literal("answer"), to: id, ref, accept: z.boolean() }),
   z.object({ kind: z.literal("contact"), peer: id, name: title }),
   z.object({
     kind: z.enum(["group", "trip"]),
@@ -138,11 +146,53 @@ export type Room = {
 export function direct(a: string, b: string) {
   return hex(sha256(utf([a, b].sort().join(":")))).slice(0, 32);
 }
+type Pending = { peer: string; name: string; mid: string; incoming: boolean };
+export function friendships(me: string, records: RecordItem[]) {
+  const pending = new Map<string, Pending>(),
+    accepted = new Map<string, string>();
+  const seen = new Set<string>();
+  for (const { from, mid, data: d, audience } of records) {
+    if (d.kind !== "hello" && d.kind !== "answer") continue;
+    if (
+      seen.has(from + mid) ||
+      audience.length !== 2 ||
+      !audience.includes(me) ||
+      !audience.includes(from) ||
+      !audience.includes(d.to) ||
+      from === d.to
+    )
+      continue;
+    seen.add(from + mid);
+    const incoming = from !== me,
+      peer = incoming ? from : d.to;
+    if (accepted.has(peer)) continue;
+    if (d.kind === "hello") {
+      if (!pending.has(peer))
+        pending.set(peer, {
+          peer,
+          mid,
+          incoming,
+          name: incoming ? d.sender : d.recipient,
+        });
+    } else {
+      const p = pending.get(peer);
+      if (!p || p.mid !== d.ref || p.incoming === incoming) continue;
+      if (d.accept) accepted.set(peer, "@" + p.name);
+      pending.delete(peer);
+    }
+  }
+  return { accepted, pending };
+}
 export function ledger(me: string, records: RecordItem[]) {
-  const contacts = new Map<string, string>();
+  const { accepted: contacts, pending } = friendships(me, records);
   const rooms = new Map<string, Room>();
   for (const { from, data } of records)
-    if (from === me && data.kind === "contact" && data.peer !== me)
+    if (
+      from === me &&
+      data.kind === "contact" &&
+      data.peer !== me &&
+      !contacts.has(data.peer)
+    )
       contacts.set(data.peer, data.name);
   for (const [peer, name] of contacts) {
     const key = direct(me, peer);
@@ -158,9 +208,19 @@ export function ledger(me: string, records: RecordItem[]) {
   const seen = new Set<string>();
   for (const entry of records) {
     const { mid, from, data: d, audience } = entry;
-    if (d.kind === "contact" || seen.has(from + mid)) continue;
+    if (
+      d.kind === "hello" ||
+      d.kind === "answer" ||
+      d.kind === "contact" ||
+      seen.has(from + mid)
+    )
+      continue;
     seen.add(from + mid);
-    if (from !== me && !contacts.has(from)) {
+    if (
+      from !== me &&
+      !contacts.has(from) &&
+      !("room" in d && rooms.get(d.room)?.members.includes(from))
+    ) {
       hidden++;
       continue;
     }
@@ -169,7 +229,8 @@ export function ledger(me: string, records: RecordItem[]) {
       if (
         members.join() !== audience.join() ||
         rooms.has(mid) ||
-        members.some((m) => m !== me && !contacts.has(m))
+        !members.includes(me) ||
+        !members.includes(from)
       ) {
         hidden++;
         continue;
@@ -220,7 +281,7 @@ export function ledger(me: string, records: RecordItem[]) {
       room.items.push(entry);
     }
   }
-  return { contacts, rooms: [...rooms.values()], hidden };
+  return { contacts, pending, rooms: [...rooms.values()], hidden };
 }
 export function summarize(room: Room) {
   const net: Record<string, number> = Object.fromEntries(

@@ -1,20 +1,15 @@
+import { enableUpdates } from "./backgroundUpdates";
+import { directory } from "./Login";
+import { username } from "./vault";
+import { cachedMail, announce } from "./mailCache";
+import type { Packet } from "./privateLedger";
+import { LoginProvider, Login as Setup, SignOut, useLogin } from "./Login";
 import React, { useContext, useEffect, useRef, useState } from "react";
-import { AppState, View, Share, Linking, TextInput } from "react-native";
-import * as SecureStore from "expo-secure-store";
+import { AppState, View, Linking } from "react-native";
+
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Button, Field, Chip, Row, Card, Sheet, T, SectionTitle } from "./ui";
 import {
-  Button,
-  Field,
-  Chip,
-  Row,
-  Card,
-  Sheet,
-  T,
-  SectionTitle,
-  useTheme,
-} from "./ui";
-import {
-  invitation,
   identity,
   Device,
   Action,
@@ -22,14 +17,13 @@ import {
   ledger,
   Room,
   summarize,
-  randomHex,
   seal,
   relay,
   openPacket,
   split,
   validatePeer,
 } from "./privateLedger";
-import { money, parseMoney, today } from "./domain";
+import { validDate, money, parseMoney, today } from "./domain";
 import { normalizeUpiAddress, upiPaymentUrl } from "./upi";
 import { publicSupabaseConfig } from "./supabase/publicConfig";
 const config = publicSupabaseConfig(
@@ -37,9 +31,6 @@ const config = publicSupabaseConfig(
   process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
 );
 const storage = "finora.private.v1";
-const options = {
-  keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
-};
 const api = (d: Device) => {
   if (!config) throw Error("This build has no private relay.");
   return relay(config.url, config.key, d);
@@ -50,24 +41,17 @@ function usePrivate() {
     [busy, wait] = useState(false),
     [status, message] = useState("");
   const [entries, display] = useState<RecordItem[]>([]);
-  const displayed = useRef(0);
+
   const lock = useRef(false),
     cursor = useRef(0),
     history = useRef<RecordItem[]>([]);
   const [issue, warn] = useState(false);
   const [pendingFailure, failed] = useState(false);
+  const { code } = useLogin();
   useEffect(() => {
-    SecureStore.getItemAsync(storage, options)
-      .then((code) => {
-        if (code) set(identity(code));
-        load(true);
-      })
-      .catch(() =>
-        message(
-          "Cannot open device key. Unlock your phone and restart Finora.",
-        ),
-      );
-  }, []);
+    if (code) set(identity(code));
+    load(true);
+  }, [code]);
   async function run(fn: () => Promise<void>) {
     if (lock.current) return false;
     lock.current = true;
@@ -77,7 +61,7 @@ function usePrivate() {
       return true;
     } catch {
       message(
-        "Connection failed. Check your internet, invite or recovery code and retry.",
+        "Connection failed. Check your internet, invite or account and retry.",
       );
       return false;
     } finally {
@@ -85,49 +69,68 @@ function usePrivate() {
       wait(false);
     }
   }
-  async function start(code: string, create: boolean) {
-    return run(async () => {
-      const d = identity(code);
-      if (create) await api(d).register();
-      await api(d).read(0);
-      await SecureStore.setItemAsync(storage, code, options);
-      set(d);
-      message("Connected");
-    });
+  const [handle, setHandle] = useState("");
+  const hydrated = useRef(false);
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
+  function append(d: Device, page: Packet[]) {
+    for (const p of page) {
+      try {
+        history.current.push(openPacket(d, p));
+      } catch {
+        warn(true);
+      }
+      cursor.current = p.seq;
+    }
   }
   async function sync(d: Device) {
     const mail = api(d),
       pending = storage + "." + d.id;
+    if (!hydrated.current) {
+      for (;;) {
+        const rows = await cachedMail(d, cursor.current).catch(() => []);
+        if (!rows.length) break;
+        append(d, rows);
+      }
+      hydrated.current = true;
+      display([...history.current]);
+    }
     const saved = await AsyncStorage.getItem(pending);
     if (saved) {
       try {
         await mail.send(JSON.parse(saved));
+        await AsyncStorage.removeItem(pending);
+        failed(false);
       } catch {
         failed(true);
-        throw Error("Delivery failed");
+        message("Pending delivery. Retry when connected.");
       }
-      await AsyncStorage.removeItem(pending);
-      failed(false);
     }
-    let changed = false;
+    const before = cursor.current;
     for (;;) {
       const page = await mail.read(cursor.current);
-      for (const p of page) {
-        try {
-          history.current.push(openPacket(d, p));
-          changed = true;
-        } catch {
-          warn(true);
-        }
-        cursor.current = p.seq;
+      if (page.length) {
+        await cachedMail(d, cursor.current, page);
+        append(d, page);
+        display([...history.current]);
       }
       if (page.length < 100) break;
     }
-    if (changed || history.current.length !== displayed.current) {
-      displayed.current = history.current.length;
-      display([...history.current]);
-    }
-    message("Synced");
+    if (!active.current) return;
+    if (cursor.current !== before)
+      void announce(d, history.current).catch(() => {});
+    const self = await directory({
+      credential: d.token,
+      pubkey: d.id.slice(64),
+    });
+    if (self?.id !== d.id) throw Error();
+    setHandle(self.name);
+    if (!(await AsyncStorage.getItem(pending))) message("Synced");
   }
   const refresh = () =>
     run(async () => {
@@ -135,6 +138,7 @@ function usePrivate() {
     });
   useEffect(() => {
     if (!device) return;
+    void enableUpdates().catch(() => {});
     void refresh();
     const t = setInterval(() => {
       if (AppState.currentState === "active") void refresh();
@@ -175,11 +179,12 @@ function usePrivate() {
   const me = device?.id ?? "";
   const state = React.useMemo(() => ledger(me, entries), [me, entries]);
   return {
+    handle,
     ready,
     busy,
     device,
     me,
-    start,
+
     status,
     issue,
     pendingFailure,
@@ -199,6 +204,13 @@ function usePrivate() {
 const Context = React.createContext<ReturnType<typeof usePrivate> | null>(null);
 const useMail = () => useContext(Context)!;
 export function PrivateProvider({ children }: { children: React.ReactNode }) {
+  return (
+    <LoginProvider>
+      <MailSession>{children}</MailSession>
+    </LoginProvider>
+  );
+}
+function MailSession({ children }: { children: React.ReactNode }) {
   return <Context.Provider value={usePrivate()}>{children}</Context.Provider>;
 }
 function Status() {
@@ -239,116 +251,11 @@ function Status() {
       {m.issue && <T>Some messages failed verification and were ignored.</T>}
       {!!m.hidden && (
         <T muted>
-          Messages from unverified contacts are hidden. Exchange invites with
-          everyone in a group to view it.
+          Messages from unverified contacts are hidden. Accept a verified
+          request to see shared activity.
         </T>
       )}
     </>
-  );
-}
-function Setup() {
-  const m = useMail(),
-    theme = useTheme();
-  const [code, change] = useState(""),
-    [mode, setMode] = useState(""),
-    [error, fail] = useState("");
-  useEffect(() => {
-    const listener = AppState.addEventListener("change", (s) => {
-      if (s !== "active") {
-        change("");
-        setMode("");
-      }
-    });
-    return () => listener.remove();
-  }, []);
-  return (
-    <Card style={{ gap: 12 }}>
-      <SectionTitle title="Private online account" />
-      <T>
-        No email or public username. Only people with your invite can find you.
-        Keep your recovery code private.
-      </T>
-      <Status />
-      {m.ready && !mode && (
-        <>
-          <Button
-            title="Create private account"
-            onPress={() => {
-              change(randomHex(32));
-              setMode("new");
-            }}
-          />
-          <Button
-            title="Recover account"
-            variant="secondary"
-            onPress={() => setMode("restore")}
-          />
-        </>
-      )}
-      {mode === "new" && (
-        <>
-          <T>
-            Write down all 16 groups now. Anyone with this code can read your
-            shared history. There is no password reset. Your personal ledger
-            needs its own backup.
-          </T>
-          <T style={{ fontFamily: "monospace", fontSize: 18 }}>
-            {code.match(/.{4}/g)?.join(" ")}
-          </T>
-          <Button
-            title="I saved my code · Connect"
-            disabled={m.busy}
-            onPress={() => m.start(code, true)}
-          />
-        </>
-      )}
-      {mode === "restore" && (
-        <>
-          <TextInput
-            accessibilityLabel="Private recovery code"
-            style={{
-              color: theme.ink,
-              padding: 12,
-              borderWidth: 1,
-              borderColor: theme.border,
-            }}
-            autoCorrect={false}
-            autoCapitalize="none"
-            autoComplete="off"
-            secureTextEntry
-            placeholder="Recovery code"
-            value={code}
-            onChangeText={change}
-          />
-          <Button
-            title="Restore shared history"
-            disabled={m.busy}
-            onPress={() => {
-              try {
-                identity(code);
-                fail("");
-                void m.start(code, false);
-              } catch {
-                fail("Enter the full 64-character code.");
-              }
-            }}
-          />
-        </>
-      )}
-      {!!error && <T>{error}</T>}
-      {!!mode && (
-        <Button
-          title="Cancel"
-          disabled={m.busy}
-          variant="ghost"
-          onPress={() => {
-            change("");
-            setMode("");
-            fail("");
-          }}
-        />
-      )}
-    </Card>
   );
 }
 export function PrivateAccount() {
@@ -359,10 +266,11 @@ export function PrivateAccount() {
       <SectionTitle title="Private online account" />
       <T>Connected · {m.me.slice(0, 12)}</T>
       <T muted>
-        Open Friends to exchange private invites. Keep your recovery code safe.
-        Local backups do not include it.
+        Open Friends to search by username. Your recovery password unlocks
+        shared history on a new phone.
       </T>
       <Status />
+      <SignOut />
     </Card>
   );
 }
@@ -375,7 +283,6 @@ export function PrivatePanel({
   source?: Source;
 }) {
   const m = useMail(),
-    [invite, paste] = useState(""),
     [name, label] = useState(""),
     [selected, select] = useState<string[]>([]),
     [key, show] = useState(""),
@@ -391,7 +298,7 @@ export function PrivatePanel({
   const list = m.rooms.filter(
     (r) => kind === "all" || kind === "inbox" || r.kind === kind,
   );
-  const mine = invitation(m.me);
+
   return (
     <Card style={{ gap: 12 }}>
       <SectionTitle
@@ -406,29 +313,8 @@ export function PrivatePanel({
         }
       />
       <Status />
-      {kind === "direct" && (
-        <>
-          <T>
-            Exchange invites privately. Both people must add each other. Compare
-            the first and last 12 characters by voice before sharing money
-            details.
-          </T>
-          <T selectable style={{ fontFamily: "monospace" }}>
-            {mine}
-          </T>
-          <Button
-            title="Share my invite"
-            variant="secondary"
-            onPress={() =>
-              void Share.share({ message: mine }).catch(() =>
-                error("Select the invite above to copy it."),
-              )
-            }
-          />
-          <Field label="Friend’s invite" value={invite} onChangeText={paste} />
-        </>
-      )}
-      {(group || kind === "direct") && (
+      {kind === "direct" && <People />}
+      {group && (
         <>
           <Field
             label={
@@ -440,8 +326,8 @@ export function PrivatePanel({
           {group && (
             <>
               <T muted>
-                Everyone must exchange invites first. Membership is fixed.
-                Create a new space to change who sees future entries.
+                Invite accepted friends. All members see this space. Membership
+                is fixed. Create a new space to change who sees future entries.
               </T>
               <Row style={{ flexWrap: "wrap" }}>
                 {[...m.contacts].map(([id, n]) => (
@@ -483,21 +369,6 @@ export function PrivatePanel({
                   select([]);
                   label("");
                 }
-              } else {
-                const peer = invite.trim().split("-")[1] ?? "";
-                try {
-                  validatePeer(m.device!, peer);
-                  if (peer === m.me || invitation(peer) !== invite.trim())
-                    throw Error();
-                } catch {
-                  return error("Paste a valid invite from another person.");
-                }
-                if ([...m.contacts].some(([id, x]) => id !== peer && x === n))
-                  return error("Choose a different nickname.");
-                if (await m.send({ kind: "contact", peer, name: n }, [])) {
-                  paste("");
-                  label("");
-                }
               }
             }}
           />
@@ -507,13 +378,35 @@ export function PrivatePanel({
       {!list.length && (
         <T muted>No shared spaces yet. Add a friend to begin.</T>
       )}
+      {kind === "inbox" &&
+        list.flatMap((r) =>
+          r.items
+            .filter((i) => i.from !== m.me && i.data.kind === "expense")
+            .map((i) => (
+              <T key={i.mid}>A transaction was added to Finora · {r.name}</T>
+            )),
+        )}
       {list.map((r) => (
-        <Button
-          key={r.key}
-          variant="secondary"
-          title={r.name + " · " + r.items.length + " updates"}
-          onPress={() => show(r.key)}
-        />
+        <View key={r.key} style={{ gap: 6 }}>
+          {summarize(r).debts.map((x) => (
+            <T key={x.from + x.to}>
+              {x.from === m.me
+                ? "You"
+                : (m.contacts.get(x.from) ?? x.from.slice(-10))}{" "}
+              {x.from === m.me ? "owe" : "owes"}{" "}
+              {x.to === m.me
+                ? "you"
+                : (m.contacts.get(x.to) ?? x.to.slice(-10))}{" "}
+              · {money(x.amount, true)}
+            </T>
+          ))}
+          <Button
+            key={r.key}
+            variant="secondary"
+            title={r.name + " · " + r.items.length + " updates"}
+            onPress={() => show(r.key)}
+          />
+        </View>
       ))}
       {!!room && (
         <Sheet title={room.name} onClose={() => show("")}>
@@ -535,7 +428,7 @@ function RoomView({
   const m = useMail(),
     [title, setTitle] = useState(source?.title ?? ""),
     [value, setValue] = useState(
-      source ? (source.amount / 100).toFixed(2) : "",
+      source?.amount ? (source.amount / 100).toFixed(2) : "",
     ),
     [custom, setCustom] = useState(false),
     [amounts, setAmounts] = useState<Record<string, string>>({}),
@@ -544,7 +437,7 @@ function RoomView({
     [verified, verify] = useState("");
   const { members, key } = room;
   const name = (id: string) =>
-    id === m.me ? "You" : (m.contacts.get(id) ?? "Unknown");
+    id === m.me ? "You" : (m.contacts.get(id) ?? "Member " + id.slice(-10));
   const { debts, resolved } = summarize(room);
   const [action, choose] = useState<{
     kind: "paid" | "request";
@@ -560,7 +453,7 @@ function RoomView({
       setAmounts({});
       choose(undefined);
       address("");
-      if (source) close();
+      if (source && d.kind === "expense") close();
     }
   }
   return (
@@ -646,6 +539,10 @@ function RoomView({
       )}
       {!!err && <T>{err}</T>}
       <SectionTitle title="Expense you paid" />
+      <T muted>
+        Only the title, date, amount and shares go to this space. Your notes
+        stay on this phone.
+      </T>
       <Field label="Title" value={title} onChangeText={setTitle} />
       <Field
         label="Amount in rupees"
@@ -672,10 +569,15 @@ function RoomView({
           />
         ))}
       <Button
-        title="Encrypt and share expense"
+        title="Save and send encrypted split"
         disabled={m.busy}
         onPress={() => {
           try {
+            if (
+              source &&
+              (!validDate(source.spent_on) || source.spent_on > today())
+            )
+              throw Error("Enter a valid date, today or earlier.");
             const amount = parseMoney(value);
             if (!title.trim() || title.trim().length > 100)
               throw Error("Choose a title up to 100 characters.");
@@ -794,6 +696,191 @@ function RoomView({
           </Card>
         );
       })}
+    </View>
+  );
+}
+
+function People() {
+  const m = useMail();
+  const [term, input] = useState(""),
+    [result, found] = useState<{ name: string; id: string } | null>(null),
+    [err, say] = useState(""),
+    [checking, wait] = useState(false);
+  async function lookup(name: string) {
+    const match = await directory({ handle: name });
+    if (!match || match.id === m.me) throw Error("No matching friend found.");
+    validatePeer(m.device!, match.id);
+    return match;
+  }
+  async function run(job: () => Promise<void>) {
+    wait(true);
+    say("");
+    try {
+      await job();
+    } catch {
+      say(
+        "Could not verify this username. Check the spelling and your connection.",
+      );
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <>
+      <T>
+        {m.handle ? "Your username · @" + m.handle : "Sync to enable search"}
+      </T>
+      <T muted>
+        Only your username and public delivery key are searchable. Use the exact
+        username.
+      </T>
+      <Field
+        label="Friend’s username"
+        value={term}
+        onChangeText={(x) => {
+          input(x);
+          found(null);
+          say("");
+        }}
+      />
+      <Button
+        title="Search"
+        variant="secondary"
+        disabled={checking || !m.handle}
+        onPress={() =>
+          run(async () => {
+            found(null);
+            found(await lookup(username(term.replace(/^@/, ""))));
+          })
+        }
+      />
+      {result && (
+        <>
+          <T>
+            @{result.name} · {result.id.slice(-12)}
+          </T>
+          {m.contacts.has(result.id) ? (
+            <T>Already friends</T>
+          ) : m.pending.has(result.id) ? (
+            <T>Request pending</T>
+          ) : (
+            <Button
+              title="Send friend request"
+              disabled={m.busy || checking}
+              onPress={() =>
+                run(async () => {
+                  if ((await lookup(result.name)).id !== result.id)
+                    throw Error();
+                  if (
+                    await m.send(
+                      {
+                        kind: "hello",
+                        sender: m.handle,
+                        recipient: result.name,
+                        to: result.id,
+                      },
+                      [result.id],
+                    )
+                  ) {
+                    found(null);
+                    input("");
+                  }
+                })
+              }
+            />
+          )}
+        </>
+      )}
+      {!!err && <T>{err}</T>}
+      {[...m.pending.values()].map((p) => (
+        <View key={p.mid} style={{ gap: 8 }}>
+          <T>
+            {p.incoming ? "Incoming request · " : "Sent to "}@{p.name} ·{" "}
+            {p.peer.slice(-12)}
+          </T>
+          {p.incoming && (
+            <Row>
+              <Button
+                small
+                title="Accept"
+                disabled={!m.handle || m.busy || checking}
+                onPress={() =>
+                  run(async () => {
+                    if ((await lookup(p.name)).id !== p.peer) throw Error();
+                    await m.send(
+                      { kind: "answer", ref: p.mid, to: p.peer, accept: true },
+                      [p.peer],
+                    );
+                  })
+                }
+              />
+              <Button
+                small
+                title="Decline"
+                variant="ghost"
+                disabled={m.busy || checking}
+                onPress={() =>
+                  m.send(
+                    { kind: "answer", ref: p.mid, to: p.peer, accept: false },
+                    [p.peer],
+                  )
+                }
+              />
+            </Row>
+          )}
+        </View>
+      ))}
+    </>
+  );
+}
+export function OnlineSplit({
+  title,
+  value,
+  date,
+  done,
+}: {
+  title: string;
+  value: string;
+  date: string;
+  done: () => void;
+}) {
+  const m = useContext(Context);
+  const [chosen, pick] = useState("");
+  if (!m?.rooms.length) return null;
+  const room = m.rooms.find((r) => r.key === chosen);
+  return (
+    <View style={{ gap: 10 }}>
+      <T>Split online · paid by you</T>
+      <Row style={{ flexWrap: "wrap" }}>
+        {m.rooms.map((r) => (
+          <Chip
+            key={r.key}
+            label={r.name}
+            selected={chosen === r.key}
+            onPress={() => pick(r.key)}
+          />
+        ))}
+      </Row>
+      {room && (
+        <Sheet title={room.name} onClose={() => pick("")}>
+          <RoomView
+            room={room}
+            source={{
+              title,
+              amount: Math.round(Number(value) * 100) || 0,
+              spent_on: date,
+            }}
+            close={() => {
+              pick("");
+              done();
+            }}
+          />
+        </Sheet>
+      )}
+      <T muted>
+        Choose a friend, group or trip to review shares. The form below is local
+        only.
+      </T>
     </View>
   );
 }

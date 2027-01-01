@@ -91,6 +91,7 @@ import { DIRECT_PAYMENT_NOTE, groupSettlementPlan, outsideGroupBalances, PairBal
 import { emptyState } from "./src/empty";
 import { useWorkspace } from "./src/AccountShell";
 import { LocalShell } from "./src/LocalShell";
+import {useLogin} from "./src/Login";
 import {privateMode} from "./src/supabase/client";
 import {PrivateProvider,PrivatePanel,PrivateAccount} from "./src/Private";
 import { OnlineAccount } from "./src/OnlineAccount";
@@ -212,6 +213,10 @@ function Finora({
 }) {
   const { workspace, user: accountUser, openAccount, saving } = useWorkspace();
   const social = workspace.kind === "social";
+  const accountLogin=useLogin();
+  useEffect(()=>{
+    if(encrypted && accountLogin.ready && accountLogin.session && !accountLogin.code) setPage("Friends");
+  },[accountLogin.ready,accountLogin.session?.user.id,accountLogin.code]);
   const [savingsEdit, setSavingsEdit] = useState(false);
   const [savingsFilter, setSavingsFilter] = useState<SavingsKind | "all">(
     "all",
@@ -782,7 +787,7 @@ function Finora({
               : page === "Insights"
                 ? "Know where your money goes."
                 : page === "Friends"
-                  ? encrypted ? "Connect by private invite." : "Find people and manage friend requests."
+                  ? encrypted ? "Search by username and manage requests." : "Find people and manage friend requests."
                   : "Make yourself at home.");
   return (
     <View style={{ flex: 1, flexDirection: "row" }}>
@@ -1540,13 +1545,14 @@ function Finora({
                   <Chip label="All expenses" selected={!outsideView} onPress={() => setOutsideView(false)} />
                   <Chip label="Outside groups" selected={outsideView} onPress={() => setOutsideView(true)} />
                 </Row>
+                {encrypted&&<PrivatePanel kind="all"/>}
                 {outsideView ? (
                   <>
                     <Row style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
                       <T muted>Outside-group balances and transactions · All time</T>
                       <Button title="Group balances" small variant="secondary" onPress={() => go("Groups")} />
                     </Row>
-                    {encrypted ? <PrivatePanel kind="all"/> : <SharedExpenses />}
+                    {!encrypted && <SharedExpenses />}
                     {outsideSections.map(section => (
                       <Card key={section.label} style={{ gap: 8 }}>
                         <SectionTitle title={section.label} />
@@ -2042,7 +2048,7 @@ function Finora({
                 </Row>
               </>
             )}
-            {page === "Friends" && (encrypted ? <PrivatePanel/> : <Friends openAccount={() => go("Settings")} />)}
+            {page === "Friends" && (encrypted ? <><Card style={{gap:10}}><SectionTitle title="Only on this phone" action="Add local friend" onPress={()=>setFriendForm(true)}/>{state.users.filter(u=>u.id!=="me"&&!u.archived).map(u=><T key={u.id}>{u.name}</T>)}<Button title="New local group" variant="secondary" onPress={()=>setForm("group")}/></Card><PrivatePanel/></> : <Friends openAccount={() => go("Settings")} />)}
             {page === "Settings" && (
               <>
                 {!encrypted && <SharedSyncPanel />}
