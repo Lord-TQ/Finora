@@ -24,6 +24,9 @@
       }
     </style>
   <meta name="theme-color" content="#185a43">
+  <meta name="referrer" content="no-referrer" />
+  <meta name="theme-color" content="#185a43" />
+  <style>input, textarea { font-size: 16px !important } #root { height: 100dvh; }</style>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="apple-touch-icon" href="./icon-180.png" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -37,9 +40,9 @@
     </noscript>
     <!-- The root element for your Expo app. -->
     <div id="root"></div>
-  <script src="./_expo/static/js/web/index-9da6f41ce2b0f47edad85618d3a6d65b.js" defer></script>
+  <script src="./_expo/static/js/web/index-967d11ad67e90951b804784c3445a1fa.js" defer></script>
   <script>
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('./service-worker.js').catch(console.error);
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('./service-worker.js', {updateViaCache: 'none'}).catch(console.error);
   </script>
 </body>
 </html>
