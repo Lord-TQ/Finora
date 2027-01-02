@@ -1,10 +1,9 @@
 import React, { useState, useEffect } from "react";
 import { AppState, Platform } from "react-native";
 import * as Browser from "expo-web-browser";
-import * as SecureStore from "expo-secure-store";
 import { createClient, Session } from "@supabase/supabase-js";
 import { sha256 } from "@noble/hashes/sha2.js";
-import { sessionStorage } from "./supabase/sessionStorage";
+import { sessionStorage } from "./privateStorage";
 import { publicSupabaseConfig } from "./supabase/publicConfig";
 import { callback, username, wrap, unwrap } from "./vault";
 import { identity, randomHex, relay } from "./privateLedger";
@@ -13,8 +12,10 @@ const cfg = publicSupabaseConfig(
   process.env.EXPO_PUBLIC_SUPABASE_URL,
   process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
 );
+const web = Platform.OS === "web";
+const redirect = web ? new URL("./", window.location.href).href : callback;
 const db =
-  Platform.OS === "android" &&
+  (web || Platform.OS === "android") &&
   process.env.EXPO_PUBLIC_FINORA_PRIVATE === "1" &&
   cfg
     ? createClient(cfg.url, cfg.key, {
@@ -28,6 +29,27 @@ const db =
         },
       })
     : null;
+// Handle the browser return once, even if the account view isn't mounted.
+let returnMessage = "";
+async function webReturn() {
+  if (!db || !web) return;
+  const url = new URL(window.location.href);
+  const code = url.searchParams.get("code");
+  const failed = url.searchParams.has("error") || url.hash.includes("error=");
+  if (!code && !failed) return;
+  window.history.replaceState({}, "", redirect);
+  if (failed || !code) {
+    returnMessage = "That link could not be used. Check your email or sign in again.";
+    return;
+  }
+  try {
+    const { error } = await db.auth.exchangeCodeForSession(code);
+    if (error) throw error;
+  } catch {
+    returnMessage = "Return to the Finora window where you started and sign in again. Email confirmation may already be complete.";
+  }
+}
+const browserReturn = webReturn();
 const legacy = "finora.private.v1";
 const local = (uid: string) => legacy + "." + uid;
 const Context = React.createContext<{
@@ -42,9 +64,14 @@ export function LoginProvider({ children }: { children: React.ReactNode }) {
     [ready, load] = useState(false);
   useEffect(() => {
     if (!db) return;
+    let mounted = true;
+    if (web) void Promise.all([browserReturn, db.auth.getSession()]).then(() => { if (mounted) load(true); }).catch(() => {
+      returnMessage = "Unable to open your saved login. Try signing in again.";
+      if (mounted) load(true);
+    });
     const { data } = db.auth.onAuthStateChange((_, s) => {
       set(s);
-      load(true);
+      if (!web) load(true);
     });
     const active = (state: string) => {
       if (state === "active") void db!.auth.startAutoRefresh();
@@ -53,6 +80,7 @@ export function LoginProvider({ children }: { children: React.ReactNode }) {
     active(AppState.currentState);
     const listener = AppState.addEventListener("change", active);
     return () => {
+      mounted = false;
       data.subscription.unsubscribe();
       listener.remove();
       void db!.auth.stopAutoRefresh();
@@ -104,6 +132,9 @@ async function signIn(login: string, password: string) {
     method: "POST",
     headers: { apikey: cfg!.key, "Content-Type": "application/json" },
     body: JSON.stringify({ handle: username(login), password }),
+  }).catch(err => {
+    if (web) throw Error("Username sign-in is unavailable. Use your email and password instead.");
+    throw err;
   });
   if (!result.ok) throw Error("Check your username and password.");
   const { access_token, refresh_token } = await result.json();
@@ -115,6 +146,13 @@ async function google() {
   });
   if (!(await settings.json()).external?.google)
     throw Error("Google sign-in is awaiting setup. Use email for now.");
+  if (web) {
+    const { error } = await db!.auth.signInWithOAuth({
+      provider: "google", options: { redirectTo: redirect },
+    });
+    if (error) throw error;
+    return;
+  }
   const verifier = randomHex(32);
   const challenge = btoa(
     String.fromCharCode(...sha256(new TextEncoder().encode(verifier))),
@@ -166,10 +204,11 @@ export function SignOut() {
 }
 export function Login() {
   const { session, unlock, ready } = useLogin();
+  useEffect(() => { if (ready && returnMessage) { say(returnMessage); returnMessage = ""; } }, [ready]);
   const [login, input] = useState(""),
     [password, pass] = useState(""),
     [busy, wait] = useState(false),
-    [message, say] = useState(""),
+    [message, say] = useState(returnMessage),
     [register, mode] = useState(false);
   const [existing, backup] = useState<string | null>(),
     [handle, name] = useState(""),
@@ -187,7 +226,7 @@ export function Login() {
         .eq("owner", uid!)
         .maybeSingle();
       if (error) throw error;
-      const previous = await SecureStore.getItemAsync(legacy);
+      const previous = await sessionStorage.getItem(legacy);
       if (current) {
         backup(data?.wrapped ?? null);
         found(!!previous);
@@ -220,11 +259,11 @@ export function Login() {
       const { data, error } = await db!.auth.signUp({
         email: login.trim(),
         password,
-        options: { emailRedirectTo: callback },
+        options: { emailRedirectTo: redirect },
       });
       if (error) throw error;
       if (!data.session) {
-        say("Confirm the link in your email, then sign in here.");
+        say(web ? "Confirm the link in your email. Then return to this Home Screen app and sign in with your email." : "Confirm the link in your email, then sign in here.");
         mode(false);
         pass("");
       }

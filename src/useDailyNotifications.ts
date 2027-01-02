@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Expense, localDate } from "./domain";
+import { Expense, spendingDate, nextSpendingReset } from "./domain";
 import { DAILY_REMINDER_HOUR, DailyNotificationHistory, freshNotificationHistory, nextSpendNotification, reminderFor, spendingOnDate } from "./spendingNotifications";
 import { prepareSystemNotifications, scheduleMoneyReminders, sendSpendingAlert } from "./notificationsPlatform";
 
@@ -10,7 +10,7 @@ const PERMISSION_KEY = "finora.notifications.permission-asked.v1";
 
 export function useDailyNotifications(expenses: Expense[]) {
   const [clock, setClock] = useState(() => new Date());
-  const date = localDate(clock);
+  const date = spendingDate(clock);
   const spent = spendingOnDate(expenses, date);
   const reminderDue = clock.getHours() >= DAILY_REMINDER_HOUR;
   const [history, setHistory] = useState<DailyNotificationHistory>(() => freshNotificationHistory(date));
@@ -18,6 +18,11 @@ export function useDailyNotifications(expenses: Expense[]) {
   const [incoming, setIncoming] = useState<{ id: string; message: string } | null>(null);
   const queue = useRef(Promise.resolve());
   const permission = useRef(Promise.resolve(false));
+
+  useEffect(() => {
+    const timer = setTimeout(() => setClock(new Date()), nextSpendingReset(clock).getTime() - Date.now());
+    return () => clearTimeout(timer);
+  }, [clock]);
 
   function configure(ask = false) {
     permission.current = permission.current.then(async () => {

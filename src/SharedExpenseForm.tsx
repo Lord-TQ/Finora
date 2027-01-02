@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { View } from "react-native";
-import { categories, Category, money, parseMoney, today, validDate } from "./domain";
+import { categories, Category, money, parseMoney, spendingDate, validDate } from "./domain";
 import { Button, Chip, Field, Row, Sheet, T } from "./ui";
 import { sharedSplit, Share, SharedDetails, SharedExpense, splitMethods, SplitMethod } from "./supabase/sharedExpenses";
 
@@ -23,7 +23,8 @@ export function SharedExpenseForm({ people, self, seed, existing, requireSelf, b
   const [title, setTitle] = useState(initial?.title ?? "");
   const [amount, setAmount] = useState(initial ? String(initial.amount / 100) : "");
   const [category, setCategory] = useState<Category>(initial?.category ?? "Food & drinks");
-  const [date, setDate] = useState(initial?.spent_on ?? today());
+  const [manualDate, setDate] = useState(initial?.spent_on);
+  const date = manualDate ?? spendingDate();
   const [ids, setIds] = useState(() => existing ? existing.shares.flatMap(row => row.finora_id ? [row.finora_id] : []) : [self]);
   const [payer, setPayer] = useState(existing?.payer ?? self);
   const [method, setMethod] = useState<SplitMethod>(existing ? "exact" : "equal");

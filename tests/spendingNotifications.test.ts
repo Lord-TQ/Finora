@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Expense } from "../src/domain";
+import { Expense, spendingDate, nextSpendingReset } from "../src/domain";
 import { freshNotificationHistory, nextSpendNotification, spendingOnDate } from "../src/spendingNotifications";
 
 test("today's spending counts only today's personal shares and excludes settlements", () => {
@@ -39,4 +39,28 @@ test("jumping over the limit sends the ₹300 alert first, then at most one high
   history.alerts.push(second);
   assert.equal(nextSpendNotification(80000, history), null);
   assert.equal(nextSpendNotification(60000, freshNotificationHistory("2026-12-23"))?.id, "300");
+});
+
+test("midnight keeps yesterday's spend through 03:59:59.999, including New Year", () => {
+  const before = new Date(2027, 0, 1, 3, 59, 59, 999);
+  const reset = new Date(2027, 0, 1, 4);
+  assert.equal(spendingDate(new Date(2027, 0, 1)), "2026-12-31");
+  assert.equal(spendingDate(before), "2026-12-31");
+  assert.deepEqual(nextSpendingReset(before), reset);
+  assert.equal(spendingDate(reset), "2027-01-01");
+  assert.deepEqual(nextSpendingReset(reset), new Date(2027, 0, 2, 4));
+});
+
+test("overnight spending combines with the previous evening until 4 AM", () => {
+  const entry = (hour: number): Expense => ({
+    id: String(hour), title: "Food", date: spendingDate(new Date(2028, 1, 29, hour)),
+    category: "Food & drinks", amount: 16000, paidBy: "me",
+    splits: [{ userId: "me", amount: 16000 }], method: "UPI", note: "",
+  });
+  const expenses = [entry(22), entry(26), entry(28)];
+  assert.equal(expenses[1].date, "2028-02-29");
+  const spent = spendingOnDate(expenses, "2028-02-29");
+  assert.equal(spent, 32000);
+  assert.equal(nextSpendNotification(spent, freshNotificationHistory("2028-02-29"))?.id, "300");
+  assert.equal(spendingOnDate(expenses, "2028-03-01"), 16000);
 });

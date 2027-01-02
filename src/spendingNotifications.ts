@@ -1,4 +1,4 @@
-import { Expense, money, myShare, today } from "./domain";
+import { Expense, money, myShare, spendingDate } from "./domain";
 
 export const DAILY_LIMIT = 30_000;
 export const DAILY_REMINDER_HOUR = 10;
@@ -25,7 +25,7 @@ export type DailyNotificationHistory = {
   reminderShown: boolean;
 };
 
-export function spendingOnDate(expenses: Expense[], date = today()) {
+export function spendingOnDate(expenses: Expense[], date = spendingDate()) {
   return expenses.filter(expense => expense.date === date).reduce((sum, expense) => sum + myShare(expense), 0);
 }
 

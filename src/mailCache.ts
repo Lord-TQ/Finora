@@ -49,4 +49,5 @@ export async function announce(d: Device, records: RecordItem[]) {
   await AsyncStorage.setItem(key, latest.mid);
   if (await prepareSystemNotifications(false))
     await sendSpendingAlert("Finora", "A transaction was added to Finora.");
+  return latest.mid;
 }

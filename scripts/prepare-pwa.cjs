@@ -34,13 +34,16 @@ async function prepare() {
   let index = await fs.readFile(indexPath, 'utf8');
   index = index.replace(/(src|href)="\/_expo\//g, '$1="./_expo/')
     .replace('shrink-to-fit=no', 'shrink-to-fit=no, viewport-fit=cover')
-    .replace('</head>', `  <link rel="manifest" href="./manifest.webmanifest" />
+    .replace('</head>', `  <meta name="referrer" content="no-referrer" />
+  <meta name="theme-color" content="#185a43" />
+  <style>input, textarea { font-size: 16px !important } #root { height: 100dvh; }</style>
+  <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="apple-touch-icon" href="./icon-180.png" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Finora" />
 </head>`)
     .replace('</body>', `  <script>
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('./service-worker.js').catch(console.error);
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('./service-worker.js', {updateViaCache: 'none'}).catch(console.error);
   </script>
 </body>`);
   await fs.writeFile(indexPath, index);

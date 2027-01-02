@@ -93,7 +93,7 @@ import { useWorkspace } from "./src/AccountShell";
 import { LocalShell } from "./src/LocalShell";
 import {useLogin} from "./src/Login";
 import {privateMode} from "./src/supabase/client";
-import {PrivateProvider,PrivatePanel,PrivateAccount} from "./src/Private";
+import {PrivateProvider,PrivatePanel,PrivateAccount,useSharedNotice} from "./src/Private";
 import { OnlineAccount } from "./src/OnlineAccount";
 import { Friends, launchFriendInvite } from "./src/Friends";
 import { Collaboration, launchGroupInvite } from "./src/Collaboration";
@@ -179,8 +179,8 @@ function Logo({ small = false }: { small?: boolean }) {
     </Row>
   );
 }
-export default function App(){return privateMode && Platform.OS === "android" ? <PrivateProvider><Root/></PrivateProvider> : <Root/>}
-const encrypted=privateMode && Platform.OS === "android";
+export default function App(){return encrypted ? <PrivateProvider><Root/></PrivateProvider> : <Root/>}
+const encrypted = privateMode && (Platform.OS === "android" || Platform.OS === "web");
 function Root() {
   return (
     <SafeAreaProvider>
@@ -237,7 +237,7 @@ function Finora({
     [editBudget, setEditBudget] = useState<Category | null>(null),
     [notifications, setNotifications] = useState(false),
     [showMonths, setShowMonths] = useState(false),
-    [month, setMonth] = useState(today().slice(0, 7)),
+    [selectedMonth, setMonth] = useState<string>(),
     [query, setQuery] = useState(""),
     [filter, setFilter] = useState("All"),
     [toast, setToast] = useState(""),
@@ -249,6 +249,12 @@ function Finora({
     [friendForm, setFriendForm] = useState(false),
     [friendName, setFriendName] = useState("");
   const daily = useDailyNotifications(state.expenses);
+  const sharedNotice = useSharedNotice();
+  useEffect(() => {
+    if (sharedNotice) setToast("A transaction was added to Finora.");
+  }, [sharedNotice]);
+  const currentMonth = daily.date.slice(0, 7);
+  const month = filter === "Today" ? currentMonth : selectedMonth ?? currentMonth;
   const scrollRef = useRef<ScrollView>(null);
   useEffect(() => {
     if (daily.incoming) setToast(daily.incoming.message);
@@ -1143,7 +1149,7 @@ function Finora({
                   <Pressable
                     accessibilityRole="button"
                     onPress={() => {
-                      setMonth(daily.date.slice(0, 7));
+                      setMonth(undefined);
                       setFilter("Today");
                       setQuery("");
                       go("Expenses");
@@ -1596,7 +1602,7 @@ function Finora({
                         label={cat}
                         selected={filter === cat}
                         onPress={() => {
-                          if (cat === "Today") setMonth(daily.date.slice(0, 7));
+                          if (cat === "Today") setMonth(undefined);
                           setFilter(cat);
                         }}
                       />
@@ -2312,7 +2318,7 @@ function Finora({
                 label={monthLabel(m)}
                 selected={month === m}
                 onPress={() => {
-                  setMonth(m);
+                  setMonth(m === currentMonth ? undefined : m);
                   if (filter === "Today") setFilter("All");
                   setShowMonths(false);
                 }}

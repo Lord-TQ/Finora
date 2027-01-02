@@ -10,7 +10,7 @@ import {
   Subscription,
   categories,
   Category,
-  today,
+  today, spendingDate,
   uid,
   parseMoney,
   allocate,
@@ -40,7 +40,8 @@ export function ExpenseForm({
   const [title, setTitle] = useState(""),
     [amount, setAmount] = useState(""),
     [category, setCategory] = useState<Category>("Food & drinks"),
-    [date, setDate] = useState(today()),
+    [manualDate, setDate] = useState<string>(),
+    date = manualDate ?? spendingDate(),
     [note, setNote] = useState(""),
     [method, setMethod] = useState("UPI"),
     [group, setGroup] = useState(groupId || ""),
@@ -187,7 +188,7 @@ export function ExpenseForm({
       </View>
       <Row style={{ alignItems: "flex-start" }}>
         <Field
-          label="Date (YYYY-MM-DD)"
+          label="Spending date (YYYY-MM-DD) · Day starts at 4 AM"
           value={date}
           onChangeText={setDate}
           style={{ flex: 1 }}

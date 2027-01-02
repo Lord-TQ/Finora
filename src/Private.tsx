@@ -5,7 +5,7 @@ import { cachedMail, announce } from "./mailCache";
 import type { Packet } from "./privateLedger";
 import { LoginProvider, Login as Setup, SignOut, useLogin } from "./Login";
 import React, { useContext, useEffect, useRef, useState } from "react";
-import { AppState, View, Linking } from "react-native";
+import { AppState, Platform, View, Linking } from "react-native";
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Button, Field, Chip, Row, Card, Sheet, T, SectionTitle } from "./ui";
@@ -23,7 +23,7 @@ import {
   split,
   validatePeer,
 } from "./privateLedger";
-import { validDate, money, parseMoney, today } from "./domain";
+import { validDate, money, parseMoney, spendingDate, today } from "./domain";
 import { normalizeUpiAddress, upiPaymentUrl } from "./upi";
 import { publicSupabaseConfig } from "./supabase/publicConfig";
 const config = publicSupabaseConfig(
@@ -70,6 +70,7 @@ function usePrivate() {
     }
   }
   const [handle, setHandle] = useState("");
+  const [notice, setNotice] = useState("");
   const hydrated = useRef(false);
   const active = useRef(true);
   useEffect(() => {
@@ -123,7 +124,9 @@ function usePrivate() {
     }
     if (!active.current) return;
     if (cursor.current !== before)
-      void announce(d, history.current).catch(() => {});
+      void announce(d, history.current).then(mid => {
+        if (mid && active.current && Platform.OS === "web") setNotice(mid);
+      }).catch(() => {});
     const self = await directory({
       credential: d.token,
       pubkey: d.id.slice(64),
@@ -180,6 +183,7 @@ function usePrivate() {
   const state = React.useMemo(() => ledger(me, entries), [me, entries]);
   return {
     handle,
+    notice,
     ready,
     busy,
     device,
@@ -203,6 +207,7 @@ function usePrivate() {
 }
 const Context = React.createContext<ReturnType<typeof usePrivate> | null>(null);
 const useMail = () => useContext(Context)!;
+export const useSharedNotice = () => useContext(Context)?.notice;
 export function PrivateProvider({ children }: { children: React.ReactNode }) {
   return (
     <LoginProvider>
@@ -593,7 +598,7 @@ function RoomView({
             void post({
               kind: "expense",
               title: title.trim(),
-              date: source?.spent_on ?? today(),
+              date: source?.spent_on ?? spendingDate(),
               room: key,
               amount,
               shares,

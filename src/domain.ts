@@ -105,6 +105,19 @@ export type State = {
 export const uid = () =>
   Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 export const today = () => localDate(new Date());
+// Ledger entries store only a date. Use local calendar arithmetic across DST.
+export const SPENDING_DAY_HOUR = 4;
+export function spendingDate(now = new Date()) {
+  const day = new Date(now);
+  if (day.getHours() < SPENDING_DAY_HOUR) day.setDate(day.getDate() - 1);
+  return localDate(day);
+}
+export function nextSpendingReset(now: Date) {
+  const reset = new Date(now);
+  if (now.getHours() >= SPENDING_DAY_HOUR) reset.setDate(reset.getDate() + 1);
+  reset.setHours(SPENDING_DAY_HOUR, 0, 0, 0);
+  return reset;
+}
 export function localDate(d: Date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }

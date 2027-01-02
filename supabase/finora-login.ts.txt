@@ -2,8 +2,19 @@ const url = Deno.env.get('SUPABASE_URL')!;
 const admin = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const anon = Deno.env.get('SUPABASE_ANON_KEY')!;
 const headers = (key:string) => ({apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json'});
+const allowedOrigin = 'https://lord-tq.github.io';
+const cors = {
+ 'Access-Control-Allow-Origin': allowedOrigin,
+ 'Access-Control-Allow-Methods': 'POST, OPTIONS',
+ 'Access-Control-Allow-Headers': 'apikey, content-type, authorization, x-client-info',
+ 'Cache-Control': 'no-store',
+ 'Vary': 'Origin',
+};
 Deno.serve(async req=>{
- const deny=()=>Response.json({error:'Sign-in failed'},{status:401});
+ const origin = req.headers.get('origin');
+ if(origin && origin !== allowedOrigin) return new Response(null,{status:403});
+ if(req.method==='OPTIONS') return new Response(null,{status:204,headers:cors});
+ const deny=()=>Response.json({error:'Sign-in failed'},{status:401,headers:cors});
  try {
   if(req.method!=='POST')return deny();
   const {handle,password}=await req.json();
@@ -14,6 +25,6 @@ Deno.serve(async req=>{
   const result=await fetch(url+'/auth/v1/token?grant_type=password',{method:'POST',headers:headers(anon),body:JSON.stringify({email,password})});
   if(!result.ok)return deny();
   const {access_token,refresh_token}=await result.json();
-  return Response.json({access_token,refresh_token},{headers:{'Cache-Control':'no-store'}});
+  return Response.json({access_token,refresh_token},{headers:cors});
  }catch{return deny()}
 });
